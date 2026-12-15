@@ -2,8 +2,13 @@
   NOKTASAL WALLPAPER v2.0 - NASIL KULLANILIR?
 ============================================================
 
-1) STUDIO ARAYUZU (EN KOLAY YOL)
+1) EN KOLAY BASLATMA (baslat.bat)
 ------------------------------------------------------------
+Klasordeki baslat.bat dosyasina cift tikla; terminalde acilan
+menuden video donusturme, kendin uretme (matrix/city/ozel .py),
+MP4/GIF kaydetme veya Studio GUI seceneklerinden birini sec.
+
+Alternatif olarak dogrudan arayuzu acmak icin:
   cd C:\Users\Lapidusamara\Desktop\github
   python ascii_wallpaper.py
 

@@ -37,7 +37,15 @@ winget install -e --id Git.Git; $env:Path = [System.Environment]::GetEnvironment
 
 ## Kullanım
 
-### 1. Studio Arayüzü (En Kolay Yol)
+### 1. İnteraktif Başlatıcı (`baslat.bat`) — En Pratik Yol
+Klasördeki **`baslat.bat`** dosyasına çift tıkladığınızda terminalde seçim menüsü açılır:
+- `[1]` Vereceğiniz videoyu canlı duvar kağıdı yapma (sürükle-bırak + tema/boyut seçimi)
+- `[2]` Kendin üret — hazır canlı sahneler (`matrix`, `city`, `plasma`, `fire`, `rain`, `starfield`) veya kendi `.py` dosyan
+- `[3]` Video veya sahneyi ASCII `.mp4` / `.gif` olarak kaydetme
+- `[4]` Görsel Studio kontrol paneli (`--gui`)
+- `[5]` Örnek kedili video (`deneme.mp4`) ile hızlı test
+
+### 2. Studio Arayüzü (Komutla)
 ```powershell
 .\.venv\Scripts\python.exe ascii_wallpaper.py
 ```
