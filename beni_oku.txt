@@ -1,51 +1,53 @@
 ============================================================
-  ASCII WALLPAPER - NASIL KULLANILIR?
+  NOKTASAL WALLPAPER v2.0 - NASIL KULLANILIR?
 ============================================================
 
-1) EN KOLAY KULLANIM (SURUKLE - BIRAK)
+1) STUDIO ARAYUZU (EN KOLAY YOL)
 ------------------------------------------------------------
-Terminali (PowerShell / CMD) acip su komutlari yaz:
-
   cd C:\Users\Lapidusamara\Desktop\github
-  python ascii_wallpaper.py --pick
+  python ascii_wallpaper.py
 
-Acilan yere video dosyasini fareyle surukle ve Enter'a bas.
-Video aninda canli ASCII masaustu duvar kagidi olarak baslar.
-
-Durdurmak icin:
-  - Terminalde Ctrl+C   veya   klavyede Ctrl+Shift+Q
+Acilan panelden Video, Hazir Sahne (matrix, city, fire, plasma,
+rain, starfield) veya Kendi Python Sahnen (.py) secip tek tikla
+duvar kagidi yapabilir veya MP4/GIF kaydedebilirsin.
 
 
-2) YARARLI SECENEKLER
+2) TERMINALDEN HIZLI KOMUTLAR
 ------------------------------------------------------------
-- Dosya yolunu dogrudan vererek baslatma:
+- Surukle-birak ile video secme:
+    python ascii_wallpaper.py --pick
+
+- Kedili ornek videoyu duvar kagidi yapma:
     python ascii_wallpaper.py deneme.mp4
+
+- Hazir sahne baslatma:
+    python ascii_wallpaper.py --scene matrix
+    python ascii_wallpaper.py --scene city
+
+- Tema & karakter seti degistirme:
+    python ascii_wallpaper.py deneme.mp4 --theme cyberpunk --charset blocks
 
 - Duvar kagidi yerine normal pencerede izleme (cikis: ESC):
     python ascii_wallpaper.py --pick --window
 
-- Harfleri biraz daha buyutme (varsayilan 1.0 = 4x8 px):
-    python ascii_wallpaper.py --pick --scale 1.5
-
-- Ekrana sigdirma sekli:
-    --fit cover    -> Ekrani tamamen doldurur (varsayilan)
-    --fit contain  -> Videonun tamamini siyah cerceveyle gosterir
-    --fit stretch  -> Ekrana uzatir
-
-- FPS ayarlama (orn. CPU tasarrufu icin 15 fps):
-    python ascii_wallpaper.py --pick --fps 15
+Durdurmak icin (duvar kagidi modunda):
+  - Terminalde Ctrl+C   veya   klavyede Ctrl+Shift+Q
 
 
-3) BASKA BILGISAYARA TEK KODLA KURULUM
+3) KENDI WALLPAPER'INI KODLAMA
+------------------------------------------------------------
+custom_scene_ornek.py dosyasini kopyalayip render(t, cols, rows)
+fonksiyonunu degistir. Sonra:
+  python ascii_wallpaper.py --scene benim_sahnem.py
+
+
+4) BASKA BILGISAYARA TEK KODLA KURULUM
 ------------------------------------------------------------
 GitHub Repo: https://github.com/yasar-afk/noktasal_wallpaper
+Eski surum etiketi: v1.0 (git checkout v1.0 ile donulebilir)
 
-A) Git kuruluysa tek komut:
+A) Git kuruluysa:
   git clone https://github.com/yasar-afk/noktasal_wallpaper.git; cd noktasal_wallpaper; powershell -ExecutionPolicy Bypass -File .\kur.ps1
 
-B) Hicbir sey (Git/Python/FFmpeg) kurulu degilse, PowerShell'e
-   asagidaki tek satiri yapistirman yeterli:
+B) Sifir bilgisayarda:
   winget install -e --id Git.Git; $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User"); git clone https://github.com/yasar-afk/noktasal_wallpaper.git "$env:USERPROFILE\Desktop\noktasal_wallpaper"; cd "$env:USERPROFILE\Desktop\noktasal_wallpaper"; powershell -ExecutionPolicy Bypass -File .\kur.ps1
-
-Kurulum bittiginde ornek kedili video ile test:
-  .\.venv\Scripts\python.exe ascii_wallpaper.py deneme.mp4
