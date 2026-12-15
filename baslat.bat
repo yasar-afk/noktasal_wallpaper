@@ -68,28 +68,38 @@ goto MENU
 cls
 echo === KENDIN URET - CANLI ASCII SAHNE ===
 echo.
-echo   [1] Matrix Yagmuru        (matrix)
-echo   [2] Gece Sehri ^& Havai    (city)
-echo   [3] Neon Plazma           (plasma)
-echo   [4] Alev / Ates           (fire)
-echo   [5] Siber Yagmur          (rain)
-echo   [6] Yildiz Alani          (starfield)
-echo   [7] Kendi Python dosyam   (custom_scene_ornek.py veya surukle-birak)
-echo   [0] Ana menuye don
+echo   [1]  Kara Delik - Gargantua    (blackhole)
+echo   [2]  Retro 80s Synthwave       (synthwave)
+echo   [3]  Sarmal Galaksi            (galaxy)
+echo   [4]  Ay Isikli Neon Okyanus    (ocean)
+echo   [5]  3D Hiperuzay Tuneli       (tunnel)
+echo   [6]  Cyberpunk Gece Sehri      (city)
+echo   [7]  Matrix Yagmuru            (matrix)
+echo   [8]  Neon Plazma               (plasma)
+echo   [9]  Alev / Ates               (fire)
+echo   [10] Siber Yagmur              (rain)
+echo   [11] Yildiz Alani              (starfield)
+echo   [12] Kendi Python dosyam (.py)
+echo   [0]  Ana menuye don
 echo.
 set "SAHNE_SEC="
-set /p "SAHNE_SEC=Sahne secin (0-7): "
+set /p "SAHNE_SEC=Sahne secin (0-12): "
 if errorlevel 1 goto MENU
 set "SAHNE_SEC=%SAHNE_SEC: =%"
 
 if "%SAHNE_SEC%"=="0" goto MENU
-if "%SAHNE_SEC%"=="1" set "SAHNE=matrix" & goto SCENE_GO
-if "%SAHNE_SEC%"=="2" set "SAHNE=city" & goto SCENE_GO
-if "%SAHNE_SEC%"=="3" set "SAHNE=plasma" & goto SCENE_GO
-if "%SAHNE_SEC%"=="4" set "SAHNE=fire" & goto SCENE_GO
-if "%SAHNE_SEC%"=="5" set "SAHNE=rain" & goto SCENE_GO
-if "%SAHNE_SEC%"=="6" set "SAHNE=starfield" & goto SCENE_GO
-if "%SAHNE_SEC%"=="7" goto CUSTOM_SCENE
+if "%SAHNE_SEC%"=="1" set "SAHNE=blackhole" & goto SCENE_GO
+if "%SAHNE_SEC%"=="2" set "SAHNE=synthwave" & goto SCENE_GO
+if "%SAHNE_SEC%"=="3" set "SAHNE=galaxy" & goto SCENE_GO
+if "%SAHNE_SEC%"=="4" set "SAHNE=ocean" & goto SCENE_GO
+if "%SAHNE_SEC%"=="5" set "SAHNE=tunnel" & goto SCENE_GO
+if "%SAHNE_SEC%"=="6" set "SAHNE=city" & goto SCENE_GO
+if "%SAHNE_SEC%"=="7" set "SAHNE=matrix" & goto SCENE_GO
+if "%SAHNE_SEC%"=="8" set "SAHNE=plasma" & goto SCENE_GO
+if "%SAHNE_SEC%"=="9" set "SAHNE=fire" & goto SCENE_GO
+if "%SAHNE_SEC%"=="10" set "SAHNE=rain" & goto SCENE_GO
+if "%SAHNE_SEC%"=="11" set "SAHNE=starfield" & goto SCENE_GO
+if "%SAHNE_SEC%"=="12" goto CUSTOM_SCENE
 echo Gecersiz secim!
 ping -n 3 127.0.0.1 >nul
 goto SCENE_MODE
@@ -156,8 +166,8 @@ goto MENU
 :EXPORT_SCENE
 echo.
 set "SAHNE="
-set /p "SAHNE=Sahne adi (matrix/city/plasma/fire/rain/starfield) [city]: "
-if not defined SAHNE set "SAHNE=city"
+set /p "SAHNE=Sahne adi (blackhole/synthwave/galaxy/ocean/tunnel/city/matrix/plasma/fire/rain/starfield) [blackhole]: "
+if not defined SAHNE set "SAHNE=blackhole"
 set "SURE="
 set /p "SURE=Kac saniye kaydedilsin? [8]: "
 if not defined SURE set "SURE=8"
