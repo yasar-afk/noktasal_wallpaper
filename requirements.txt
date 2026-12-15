@@ -1,0 +1,4 @@
+numpy
+pillow
+pywin32
+opencv-python

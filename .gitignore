@@ -1,0 +1,18 @@
+# Ortam & gecici dosyalar
+.venv/
+__pycache__/
+*.pyc
+.mimocode/
+
+# Yerel arsiv / deney dosyalari
+Lonely-christmas/
+check_wide.py
+extract_scripts.py
+last_night_of_the_year.py
+wallpaper.py
+
+# Test/cikti video ve gorselleri (yalnizca deneme.mp4 ve assets/preview.png haric)
+*.mp4
+!deneme.mp4
+*.png
+!assets/preview.png
