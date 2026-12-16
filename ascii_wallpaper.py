@@ -281,8 +281,12 @@ class Glyphs:
 
         edge_chars = "|/\\_-'.,:;\"()[]<>!ilfjr"
         self.edge = np.array([self.chars.index(c) for c in edge_chars if c in self.chars])
+        self.star_glyphs = np.array([self.chars.index(c) for c in "*+.'" if c in self.chars])
+        self.space_idx = self.chars.index(" ") if " " in self.chars else 0
 
         ink_u8 = np.round(np.clip(atl + 0.07, 0, 1) * 255.0).astype(np.uint8)
+        # Keep space glyph strictly zero-ink so dark negative space is pure clean black
+        ink_u8[self.space_idx] = 0
         self.ink4 = np.empty((len(self.chars), ch, cw, 4), np.uint8)
         self.ink4[..., :3] = ink_u8[..., None]
         self.ink4[..., 3] = 255
@@ -293,16 +297,35 @@ class Glyphs:
         self.mids = (self.ink_k[:-1] + self.ink_k[1:]) * 0.5
 
     def pick(self, cell_lum):
-        v = np.clip((cell_lum - 0.08) * 2.4, 0, 1)
+        v = np.clip((cell_lum - 0.038) * 2.1, 0, 1)
         idx = np.searchsorted(self.mids, v * self.ink_k[-1], side="left")
         g = self.ramp_k[idx]
 
+        # Force true dark negative-space cells to clean blank space (preserve subtle ~0.07..0.14 silhouettes)
+        dark = cell_lum < 0.038
+        if dark.any():
+            g = g.copy()
+            g[dark] = self.space_idx
+
+        # Detect isolated 1-cell stars/sparks (bright cell surrounded by dark neighbors) -> '*' / '+' / '.'
+        nb_max = np.maximum.reduce([
+            np.roll(cell_lum, 1, 0), np.roll(cell_lum, -1, 0),
+            np.roll(cell_lum, 1, 1), np.roll(cell_lum, -1, 1),
+        ])
+        stars = (cell_lum > 0.25) & (nb_max < 0.14)
+        if stars.any() and len(self.star_glyphs):
+            if dark.sum() == 0:
+                g = g.copy()
+            sy, sx = np.nonzero(stars)
+            g[sy, sx] = self.star_glyphs[(sy * 7 + sx * 13) % len(self.star_glyphs)]
+
         gy = np.abs(np.diff(cell_lum, axis=0, prepend=cell_lum[:1]))
         gx = np.abs(np.diff(cell_lum, axis=1, prepend=cell_lum[:, :1]))
-        ed = (gx + gy) > 0.09
+        ed = ((gx + gy) > 0.09) & (~dark) & (~stars)
         if ed.any() and len(self.edge):
             e = self.edge[(gx[ed] >= gy[ed]).astype(int) % len(self.edge)]
-            g = g.copy()
+            if (not dark.any()) and (not stars.any()):
+                g = g.copy()
             g[ed] = e
         return g
 

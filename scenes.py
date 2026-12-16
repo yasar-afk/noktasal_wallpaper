@@ -9,6 +9,7 @@ import importlib.util
 import os
 import time
 import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 
 def _make_rng(seed=None):
@@ -844,90 +845,97 @@ class SakuraScene:
         self.water_y = int(rows * float(rs.uniform(0.77, 0.82)))
         land_h = max(1, self.water_y)
 
-        # Mood: 0=Moonlit Rose Night, 1=Bioluminescent Twilight, 2=Crimson Sunset Blossom
+        # Mood: 0=Moonlit Rose Night, 1=Sakura Violet Twilight, 2=Crimson Dusk Blossom (all true luminous Sakura pinks!)
         mood = int(rs.randint(0, 3))
         if mood == 0:
-            sky_top, sky_bot = [0.02, 0.03, 0.09], [0.11, 0.06, 0.20]
-            self.bark_col = np.array([0.46, 0.26, 0.22], np.float32)
+            sky_top, sky_bot = [0.008, 0.012, 0.030], [0.028, 0.020, 0.052]
+            self.bark_col = np.array([0.42, 0.24, 0.26], np.float32)
             self.blossom_pal = np.array([
-                [0.85, 0.24, 0.58], [1.00, 0.48, 0.78], [1.00, 0.82, 0.94], [1.00, 0.95, 0.98],
+                [0.78, 0.20, 0.50], [0.98, 0.46, 0.72], [1.00, 0.76, 0.89], [1.00, 0.94, 0.98],
             ], np.float32)
-            hill_col = [0.05, 0.08, 0.09]
-            torii_col = [0.68, 0.14, 0.16]
+            hill_col = [0.08, 0.10, 0.14]
+            torii_col = [0.88, 0.18, 0.20]
         elif mood == 1:
-            sky_top, sky_bot = [0.02, 0.04, 0.11], [0.06, 0.13, 0.24]
-            self.bark_col = np.array([0.42, 0.32, 0.44], np.float32)
+            sky_top, sky_bot = [0.010, 0.014, 0.032], [0.034, 0.024, 0.062]
+            self.bark_col = np.array([0.40, 0.22, 0.28], np.float32)
             self.blossom_pal = np.array([
-                [0.82, 0.26, 0.76], [0.55, 0.82, 1.00], [1.00, 0.65, 0.92], [1.00, 0.90, 1.00],
+                [0.82, 0.22, 0.58], [1.00, 0.48, 0.78], [1.00, 0.78, 0.92], [1.00, 0.95, 0.98],
             ], np.float32)
-            hill_col = [0.04, 0.08, 0.12]
-            torii_col = [0.52, 0.18, 0.36]
+            hill_col = [0.08, 0.09, 0.15]
+            torii_col = [0.84, 0.20, 0.34]
         else:
-            sky_top, sky_bot = [0.07, 0.03, 0.12], [0.24, 0.08, 0.16]
-            self.bark_col = np.array([0.44, 0.24, 0.18], np.float32)
+            sky_top, sky_bot = [0.016, 0.010, 0.030], [0.050, 0.022, 0.044]
+            self.bark_col = np.array([0.44, 0.24, 0.20], np.float32)
             self.blossom_pal = np.array([
-                [0.90, 0.28, 0.50], [1.00, 0.58, 0.74], [1.00, 0.86, 0.86], [1.00, 0.96, 0.92],
+                [0.84, 0.24, 0.46], [1.00, 0.50, 0.70], [1.00, 0.80, 0.88], [1.00, 0.95, 0.95],
             ], np.float32)
-            hill_col = [0.07, 0.07, 0.08]
-            torii_col = [0.76, 0.18, 0.15]
+            hill_col = [0.09, 0.09, 0.12]
+            torii_col = [0.90, 0.22, 0.18]
 
         t_sky = np.clip(self.Y / land_h, 0.0, 1.0)
         sky = (
             np.array(sky_top, np.float32) * (1.0 - t_sky)[..., None]
             + np.array(sky_bot, np.float32) * t_sky[..., None]
         )
-        cloud = _value_noise(rows, cols, max(rows // 3, 4), seed=self.seed ^ 0x2A)
-        sky += cloud[..., None] * np.array([0.07, 0.05, 0.12], np.float32)
 
         # Distant misty mountain range silhouette behind tree & torii
         mx_arr = np.linspace(0.0, 6.0, cols, dtype=np.float32)
         m_ph1, m_ph2 = float(rs.uniform(0, 6.28)), float(rs.uniform(0, 6.28))
-        mtn_h = land_h * (0.14 + 0.12 * np.abs(np.sin(mx_arr * 0.85 + m_ph1)) + 0.06 * np.sin(mx_arr * 2.1 + m_ph2))
+        mtn_h = land_h * (0.12 + 0.11 * np.abs(np.sin(mx_arr * 0.85 + m_ph1)) + 0.05 * np.sin(mx_arr * 2.1 + m_ph2))
         mtn_y = land_h - mtn_h
         in_mtn = (self.Y >= mtn_y[None, :]) & (self.Y < land_h)
-        sky = np.where(in_mtn[..., None], np.array([0.09, 0.08, 0.17], np.float32), sky)
+        sky = np.where(in_mtn[..., None], np.array([0.045, 0.045, 0.085], np.float32), sky)
 
         # Tree on one side, Moon + Torii + Stone Lantern balanced on the other!
         tree_side = float(rs.choice([-1.0, 1.0]))
         moon_x = cols * (0.5 - tree_side * float(rs.uniform(0.18, 0.28)))
-        moon_y = land_h * float(rs.uniform(0.20, 0.36))
-        moon_rad = max(3.8, rows * float(rs.uniform(0.075, 0.105)))
+        moon_y = land_h * float(rs.uniform(0.20, 0.34))
+        moon_rad = max(3.8, rows * float(rs.uniform(0.075, 0.100)))
+        self.moon_x = moon_x
         mr = np.sqrt(((self.X - moon_x) * 0.5) ** 2 + (self.Y - moon_y) ** 2)
-        sky += np.exp(-((mr / (moon_rad * 2.6)) ** 2))[..., None] * np.array([0.55, 0.65, 1.0], np.float32) * 0.34
-        sky = np.where((mr < moon_rad)[..., None], np.array([1.0, 0.96, 0.90], np.float32), sky)
+        # Tight atmospheric halo (<= 1.45 * r_moon) so sky keeps crisp negative space
+        sky += np.exp(-((mr / (moon_rad * 1.45)) ** 2))[..., None] * np.array([0.45, 0.55, 0.88], np.float32) * 0.32
+        sky = np.where((mr < moon_rad)[..., None], np.array([1.0, 0.96, 0.92], np.float32), sky)
 
-        # Sloping grassy bank on tree side + shoreline into pond
+        # Solid sloping hillside + soft petal-strewn ridge edge (no isolated black-space shoreline confetti!)
         bank_base = land_h - rows * 0.02
         slope = 0.5 - 0.5 * np.tanh((self.X[0] - cols * 0.52) / max(8.0, cols * 0.14) * (-tree_side))
-        bank_y = bank_base - slope * (rows * float(rs.uniform(0.05, 0.09)))
+        bank_y = bank_base - slope * (rows * float(rs.uniform(0.06, 0.10)))
         in_bank = (self.Y >= bank_y[None, :]) & (self.Y < land_h)
-        grass = np.array(hill_col, np.float32) + _value_noise(rows, cols, 4, seed=self.seed ^ 0x41)[..., None] * 0.05
-        fallen_ground = in_bank & (rs.rand(rows, cols) < 0.14)
-        grass = np.where(fallen_ground[..., None], self.blossom_pal[1] * 0.72, grass)
+        bank_rim = in_bank & (self.Y < bank_y[None, :] + 1.2)
+        grass = np.array(hill_col, np.float32) + _value_noise(rows, cols, 4, seed=self.seed ^ 0x41)[..., None] * 0.04
+        grass = np.where(bank_rim[..., None], np.array([0.22, 0.26, 0.34], np.float32), grass)
+        near_tree = np.exp(-(((self.X - cols * (0.5 + tree_side * 0.22)) / (cols * 0.15)) ** 2))
+        petal_carpet = in_bank & (self.Y < bank_y[None, :] + 1.5) & (near_tree > 0.38)
+        grass = np.where(petal_carpet[..., None], self.blossom_pal[1] * 0.62 + grass * 0.38, grass)
+        shore_line = (np.abs(self.Y - (land_h - 0.5)) <= 0.6)
         upper = np.where(in_bank[..., None], grass, sky)
+        upper = np.where(shore_line[..., None], np.array([0.16, 0.22, 0.34], np.float32), upper)
 
-        # Traditional Japanese Torii Gate standing on opposite shore / shallow water
-        tx = cols * (0.5 - tree_side * float(rs.uniform(0.20, 0.28)))
-        tw_half = max(6.0, cols * 0.045)
-        th = max(8.0, land_h * 0.24)
+        # Traditional Japanese Torii Gate with curved upturned kasagi eaves
+        tx = cols * (0.5 - tree_side * float(rs.uniform(0.18, 0.26)))
+        tw_half = max(6.5, cols * 0.045)
+        th = max(9.0, land_h * 0.26)
         ty_bot = float(land_h)
         ty_top = ty_bot - th
-        # Two pillars + kasagi top curved roof + nuki lower beam
-        pillar_l = (np.abs(self.X - (tx - tw_half)) <= 1.1) & (self.Y >= ty_top + 1.5) & (self.Y <= ty_bot)
-        pillar_r = (np.abs(self.X - (tx + tw_half)) <= 1.1) & (self.Y >= ty_top + 1.5) & (self.Y <= ty_bot)
-        roof_curve = ty_top + 0.8 - 1.2 * ((self.X - tx) / (tw_half * 1.45)) ** 2
-        kasagi = (np.abs(self.X - tx) <= tw_half * 1.45) & (np.abs(self.Y - roof_curve) <= 0.9)
-        nuki = (np.abs(self.X - tx) <= tw_half * 1.18) & (np.abs(self.Y - (ty_top + th * 0.26)) <= 0.7)
+        pillar_l = (np.abs(self.X - (tx - tw_half)) <= 1.2) & (self.Y >= ty_top + 1.8) & (self.Y <= ty_bot)
+        pillar_r = (np.abs(self.X - (tx + tw_half)) <= 1.2) & (self.Y >= ty_top + 1.8) & (self.Y <= ty_bot)
+        roof_curve = ty_top + 1.6 - 2.6 * ((self.X - tx) / (tw_half * 1.55)) ** 2
+        kasagi = (np.abs(self.X - tx) <= tw_half * 1.55) & (np.abs(self.Y - roof_curve) <= 0.85)
+        nuki = (np.abs(self.X - tx) <= tw_half * 1.22) & (np.abs(self.Y - (ty_top + th * 0.30)) <= 0.7)
         torii_mask = (pillar_l | pillar_r | kasagi | nuki) & (self.Y < land_h)
         upper = np.where(torii_mask[..., None], np.array(torii_col, np.float32), upper)
 
-        # Glowing stone lantern (Toro) near the base of the tree
-        lx = cols * (0.5 + tree_side * float(rs.uniform(0.03, 0.08)))
-        ly = float(bank_y[int(np.clip(lx, 0, cols - 1))]) - 2.0
-        l_post = (np.abs(self.X - lx) <= 0.9) & (self.Y >= ly) & (self.Y <= land_h)
-        l_roof = (np.abs(self.X - lx) <= 2.4) & (np.abs(self.Y - (ly - 1.2)) <= 0.6)
-        upper = np.where((l_post | l_roof)[..., None], np.array([0.28, 0.28, 0.34], np.float32), upper)
-        self.lantern_x, self.lantern_y = lx, ly - 0.3
+        # Crisp traditional stone lantern (Toro): wide pedestal + glowing chamber + wide pagoda cap
+        lx = cols * (0.5 + tree_side * float(rs.uniform(0.05, 0.09)))
+        ly_base = float(bank_y[int(np.clip(lx, 0, cols - 1))])
+        ly_top = ly_base - 8.5
+        l_pedestal = (np.abs(self.X - lx) <= 1.8) & (self.Y >= ly_top + 5.2) & (self.Y <= land_h)
+        l_box = (np.abs(self.X - lx) <= 2.3) & (self.Y >= ly_top + 2.5) & (self.Y <= ly_top + 5.2)
+        cap_w = np.clip((self.Y - ly_top) * 2.2, 0.0, 5.2)
+        l_roof = (self.Y >= ly_top) & (self.Y <= ly_top + 2.5) & (np.abs(self.X - lx) <= cap_w)
+        upper = np.where((l_pedestal | l_box | l_roof)[..., None], np.array([0.22, 0.22, 0.28], np.float32), upper)
+        self.lantern_x, self.lantern_y = lx, ly_top + 3.8
         self.lantern_dist = np.sqrt(((self.X - self.lantern_x) * 0.5) ** 2 + (self.Y - self.lantern_y) ** 2)
 
         self.bg_upper = upper
@@ -968,7 +976,7 @@ class SakuraScene:
             for ox in range(-5, 6):
                 d = ((ox * 0.45) ** 2 + oy ** 2) ** 0.5
                 if d <= 2.35:
-                    offsets.append((ox, oy, max(0.40, 1.0 - d / 2.6)))
+                    offsets.append((ox, oy, max(0.58, 1.0 - d / 2.8)))
         self.blossom_offsets = offsets
 
         # Drifting sakura petals
@@ -993,12 +1001,12 @@ class SakuraScene:
         tw = (0.45 + 0.55 * np.sin(t * 2.2 + self.star_ph)) * self.stars
         frame += tw[..., None] * np.array([0.88, 0.92, 1.0], np.float32)
 
-        # Warm flickering stone lantern bloom
+        # Warm flickering stone lantern window (compact amber glow, not a fuzzy smudge)
         l_flick = 0.88 + 0.12 * np.sin(t * 6.5)
-        l_glow = np.exp(-((self.lantern_dist / 4.2) ** 2)) * l_flick * (self.Y < land_h)
-        l_core = (self.lantern_dist < 1.1) & (self.Y < land_h)
-        frame += l_glow[..., None] * np.array([1.0, 0.62, 0.18], np.float32) * 0.55
-        frame = np.where(l_core[..., None], np.array([1.0, 0.92, 0.65], np.float32), frame)
+        l_glow = np.exp(-((self.lantern_dist / 1.8) ** 2)) * l_flick * (self.Y < land_h)
+        l_core = (self.lantern_dist < 0.9) & (self.Y < land_h)
+        frame += l_glow[..., None] * np.array([1.0, 0.68, 0.20], np.float32) * 0.45
+        frame = np.where(l_core[..., None], np.array([1.0, 0.94, 0.68], np.float32), frame)
 
         # Live swaying fractal branches
         pts = []
@@ -1012,12 +1020,12 @@ class SakuraScene:
             pts.append((x0, y0, x1, y1, depth))
 
         arr = np.array(pts, dtype=np.float32)
-        s = np.linspace(0.0, 1.0, 12, dtype=np.float32)[None, :]
+        s = np.linspace(0.0, 1.0, 28, dtype=np.float32)[None, :]
         xs = np.round(arr[:, 0:1] + (arr[:, 2:3] - arr[:, 0:1]) * s).astype(np.int32)
         ys = np.round(arr[:, 1:2] + (arr[:, 3:4] - arr[:, 1:2]) * s).astype(np.int32)
         depths = arr[:, 4]
 
-        # Tapering trunk & branches
+        # Continuous tapering trunk & branches (28 samples/segment eliminates dashed gaps)
         for d_max, rad_x, col_mul in [(1, (-2, -1, 0, 1, 2), 1.0), (2, (-1, 0, 1), 0.95)]:
             m = (depths == d_max) if d_max == 2 else (depths <= 1)
             if m.any():
@@ -1030,13 +1038,16 @@ class SakuraScene:
         if thin.any():
             tx, ty = xs[thin], ys[thin]
             ok = (tx >= 0) & (tx < self.cols) & (ty >= 0) & (ty < land_h)
-            frame[ty[ok], tx[ok]] = self.bark_col * 0.88
+            frame[ty[ok], tx[ok]] = self.bark_col * 0.92
 
-        # Swaying layered Sakura blossom clouds
+        # Swaying layered Sakura blossom clouds + moonlit highlights on moon-facing edge
         if self.tip_indices:
             tip_x = arr[self.tip_indices, 2].astype(np.int32)
             tip_y = arr[self.tip_indices, 3].astype(np.int32)
-            bcols = self.blossom_pal[self.tip_col_idx]
+            bcols = self.blossom_pal[self.tip_col_idx].copy()
+            # Brighten blossoms on moon-facing canopy edge into luminous blush-rose!
+            moon_side = np.exp(-(((tip_x - self.moon_x) / (self.cols * 0.55)) ** 2))[:, None]
+            bcols = np.clip(bcols + moon_side * np.array([0.24, 0.22, 0.26], np.float32), 0.0, 1.0)
             for ox, oy, w_fade in self.blossom_offsets:
                 bx = tip_x + ox
                 by = tip_y + oy
@@ -1063,7 +1074,7 @@ class SakuraScene:
         glow = np.clip(0.35 + 0.65 * np.sin(t * 3.0 + self.ff_ph), 0.0, 1.0)[:, None]
         frame[fy, fx] = np.maximum(frame[fy, fx], glow * np.array([0.88, 1.0, 0.35], np.float32))
 
-        # Pond reflection in bottom ~20% mirroring moon, sakura blossoms, torii & lantern
+        # Pond reflection in bottom ~20% + crisp moon shimmer column directly under moon_x
         wh = self.rows - land_h
         if wh > 0:
             src_y = np.clip(land_h - 1 - np.arange(wh) * 2, 0, land_h - 1)
@@ -1074,8 +1085,11 @@ class SakuraScene:
             col_idx = (np.arange(self.cols)[None, :] + shift) % self.cols
             refl = refl[np.arange(wh)[:, None], col_idx]
             ripple = 0.58 + 0.28 * np.sin(wy * 1.4 - t * 4.2)
+            moon_shimmer = np.exp(-(((wx - self.moon_x) / 9.0) ** 2)) * (0.45 + 0.55 * np.sin(wy * 1.8 - t * 4.8))
             frame[land_h:] = np.clip(
-                refl * ripple[..., None] * 0.72 + np.array([0.03, 0.05, 0.12], np.float32),
+                refl * ripple[..., None] * 0.72
+                + moon_shimmer[..., None] * np.array([0.75, 0.82, 1.0], np.float32) * 0.35
+                + np.array([0.015, 0.025, 0.06], np.float32),
                 0.0, 1.0,
             )
 
@@ -1647,75 +1661,55 @@ class AuroraScene:
         aspect = (cols / max(1, rows)) * 0.5
         self.nx = ((self.X / max(1, cols - 1)) * 2.0 - 1.0) * aspect
 
-        self.lake_y = int(rows * float(rs.uniform(0.74, 0.80)))
+        self.lake_y = int(rows * float(rs.uniform(0.70, 0.74)))
         sky_h = max(1, self.lake_y)
 
-        # Ray direction looking slightly upward across the Arctic sky
-        self.rd_x = self.nx
-        self.rd_y = np.maximum((sky_h - self.Y) / max(1.0, float(sky_h)), 0.04) * 0.85 + 0.05
-        self.rd_z = np.float32(1.15)
-        self.sky_mask = self.Y < sky_h
+        # Clean obsidian negative-space Arctic sky (stars strictly excluded from mountains)
+        self.sky_bg = np.zeros((rows, cols, 3), np.float32)
 
-        # Dark obsidian negative-space Arctic sky with subtle horizon glow
-        ny_norm = np.clip(self.Y / sky_h, 0.0, 1.0)[..., None]
-        self.sky_bg = (
-            np.array([0.006, 0.010, 0.028], np.float32) * (1.0 - ny_norm)
-            + np.array([0.025, 0.055, 0.110], np.float32) * (ny_norm ** 1.6)
-        )
-        self.stars = (rs.rand(rows, cols) > 0.972) & (self.Y < sky_h * 0.85)
-        self.star_ph = rs.uniform(0, 6.28, (rows, cols)).astype(np.float32)
-
-        # Sharp jagged mountain ridge + dark pine silhouette along shoreline
+        # Clean slate Arctic mountains (above blank threshold, solid silhouette + snow ridge!)
         mx = np.linspace(0, 8.0, cols, dtype=np.float32)
         ph1, ph2 = float(rs.uniform(0, 6.28)), float(rs.uniform(0, 6.28))
-        m_h = sky_h * (0.06 + 0.13 * np.abs(np.sin(mx * 0.72 + ph1)) + 0.05 * np.abs(np.sin(mx * 2.3 + ph2)))
+        m_h = sky_h * (0.10 + 0.15 * np.abs(np.sin(mx * 0.72 + ph1)) + 0.05 * np.abs(np.sin(mx * 2.3 + ph2)))
         m_top = sky_h - m_h
         in_mtn = (self.Y >= m_top[None, :]) & (self.Y < sky_h)
-        snow_rim = in_mtn & (self.Y < m_top[None, :] + 1.0)
+        snow_rim = in_mtn & (self.Y < m_top[None, :] + 1.3)
 
-        pine_h = rs.randint(2, max(5, int(sky_h * 0.09)), cols) * (rs.rand(cols) < 0.80)
+        pine_h = rs.randint(2, max(5, int(sky_h * 0.09)), cols) * (rs.rand(cols) < 0.78)
         pine_top = sky_h - pine_h
         in_pine = (self.Y >= pine_top[None, :]) & (self.Y < sky_h)
 
         self.terrain_mask = in_mtn | in_pine
         self.terrain_col = np.where(
             in_pine[..., None],
-            np.array([0.008, 0.015, 0.022], np.float32),
-            np.where(snow_rim[..., None], np.array([0.16, 0.28, 0.40], np.float32), np.array([0.02, 0.035, 0.065], np.float32)),
+            np.array([0.07, 0.12, 0.16], np.float32),
+            np.where(snow_rim[..., None], np.array([0.24, 0.56, 0.60], np.float32), np.array([0.09, 0.15, 0.24], np.float32)),
         )
+        self.stars = (rs.rand(rows, cols) > 0.976) & (self.Y < sky_h * 0.85) & (~self.terrain_mask)
+        self.star_ph = rs.uniform(0, 6.28, (rows, cols)).astype(np.float32)
 
-        # Precompute 9 perspective sky shell projections (Nimitz ray-plane trick)
-        self.shells = []
-        base_alt = float(rs.uniform(0.85, 1.15))
-        yaw_off = float(rs.uniform(-0.8, 0.8))
-        for i in range(9):
-            alt = base_alt + i * 0.16
-            u = (self.rd_x / self.rd_y) * alt + yaw_off
-            v = (self.rd_z / self.rd_y) * alt
-            frac = i / 8.0
-            self.shells.append((u.astype(np.float32), v.astype(np.float32), frac))
-
+        # Smooth S-curve diagonal-sweeping Aurora curtains + vivid magenta-violet upper crown!
+        self.curtain_specs = [
+            (0.36, 0.12, 2.2, 0.40, 0.98),
+            (0.50, 0.14, 3.0, -0.32, 0.78),
+        ]
+        self.nx_norm = (self.X / max(1, cols - 1)) * 2.0 - 1.0
+        self.ny_norm = self.Y / max(1, sky_h)
+        self.noise_s = _value_noise(rows, cols, max(rows // 4, 3), seed=self.seed ^ 0x91)
         self.ph = float(rs.uniform(0, 6.28))
-        self.freq = float(rs.uniform(1.10, 1.55))
-        self.spd = float(rs.uniform(0.28, 0.48)) * float(rs.choice([-1.0, 1.0]))
         pal_id = int(rs.randint(0, 3))
-        if pal_id == 0:  # Vivid Arctic Emerald -> Cyan -> Violet
-            self.c_bot = np.array([0.02, 1.00, 0.42], np.float32)
-            self.c_mid = np.array([0.04, 0.92, 0.88], np.float32)
-            self.c_top = np.array([0.72, 0.12, 1.00], np.float32)
-        elif pal_id == 1:  # Solar Storm Neon Green -> Crimson-Magenta
-            self.c_bot = np.array([0.08, 1.00, 0.35], np.float32)
-            self.c_mid = np.array([0.20, 0.90, 0.78], np.float32)
-            self.c_top = np.array([1.00, 0.15, 0.62], np.float32)
-        else:  # Polar Ice Cyan -> Royal Blue -> Rose
-            self.c_bot = np.array([0.06, 0.98, 0.85], np.float32)
-            self.c_mid = np.array([0.18, 0.55, 1.00], np.float32)
-            self.c_top = np.array([0.95, 0.25, 0.88], np.float32)
-
-        # Smooth vertical envelope (no hard V-cutoff at bottom; smoothly meets mountain ridge)
-        self.sky_env = np.clip(self.Y / max(1.0, sky_h * 0.22), 0.15, 1.0) * (
-            1.0 - np.clip((self.Y - sky_h * 0.62) / max(1.0, sky_h * 0.35), 0.0, 1.0)
-        ) * self.sky_mask
+        if pal_id == 0:
+            self.c_edge = np.array([0.48, 1.00, 0.74], np.float32)
+            self.c_body = np.array([0.12, 0.94, 0.58], np.float32)
+            self.c_tip = np.array([0.78, 0.24, 0.96], np.float32)
+        elif pal_id == 1:
+            self.c_edge = np.array([0.45, 1.00, 0.88], np.float32)
+            self.c_body = np.array([0.12, 0.86, 0.82], np.float32)
+            self.c_tip = np.array([0.98, 0.24, 0.68], np.float32)
+        else:
+            self.c_edge = np.array([0.55, 1.00, 0.62], np.float32)
+            self.c_body = np.array([0.16, 0.95, 0.46], np.float32)
+            self.c_tip = np.array([0.66, 0.34, 1.00], np.float32)
 
     def render(self, t, dt):
         sky_h = self.lake_y
@@ -1723,37 +1717,32 @@ class AuroraScene:
         tw = (0.45 + 0.55 * np.sin(t * 2.4 + self.star_ph)) * self.stars
         frame += tw[..., None] * np.array([0.85, 0.92, 1.0], np.float32)
 
-        acc = np.zeros((self.rows, self.cols, 3), np.float32)
-        tt = t * self.spd
-        for u, v, frac in self.shells:
-            warp = u * self.freq + 0.55 * np.sin(v * 0.85 + tt + self.ph) + 0.28 * np.cos(u * 1.9 - tt * 1.4)
-            ribbon = np.exp(-((np.sin(warp * 1.35 + v * 0.28 + tt * 0.5)) / 0.17) ** 2)
-            rays = 0.55 + 0.45 * np.sin(warp * 5.2 - v * 0.6 + tt * 1.8)
-            dens = ribbon * rays * (1.0 - 0.30 * frac) * 0.36
+        for idx, (cy0, amp, freq, spd, wgt) in enumerate(self.curtain_specs):
+            wave_y = cy0 - 0.08 * self.nx_norm + amp * np.sin(self.nx_norm * freq + t * spd + self.ph + idx * 1.6)
+            dy = wave_y - self.ny_norm
+            up_curtain = np.where(dy >= 0.0, np.exp(-dy * 4.4), np.exp(dy * 14.0))
+            bright_rim = np.exp(-((dy / 0.065) ** 2))
+            rays = 0.60 + 0.40 * np.sin(self.nx_norm * 9.0 + self.noise_s * 5.5 - t * 1.2 + idx)
+            # Strong violet-magenta crown transition in upper half of aurora!
+            h_mix = np.clip((dy - 0.03) * 4.0, 0.0, 1.0)[..., None]
+            col = self.c_body * (1.0 - h_mix) + self.c_tip * h_mix
+            ribbon_rgb = (up_curtain * rays * wgt * 0.78)[..., None] * col + (bright_rim * wgt * 0.44)[..., None] * self.c_edge
+            frame += np.where((self.Y < sky_h)[..., None], ribbon_rgb, 0.0)
 
-            if frac < 0.5:
-                k = frac * 2.0
-                col = self.c_bot * (1.0 - k) + self.c_mid * k
-            else:
-                k = (frac - 0.5) * 2.0
-                col = self.c_mid * (1.0 - k) + self.c_top * k
-            acc += dens[..., None] * col
-
-        frame += np.clip(acc * self.sky_env[..., None], 0.0, 1.25)
         frame = np.where(self.terrain_mask[..., None], self.terrain_col, frame)
 
-        # Clean rippled glacial lake reflection
+        # Lake reflection starts right at shoreline reflecting glowing aurora & dark peaks without dead black gap
         wh = self.rows - sky_h
         if wh > 0:
-            src_y = np.clip(sky_h - 1 - np.arange(wh) * 2, 0, sky_h - 1)
+            src_y = np.clip(int(sky_h * 0.80) - np.arange(wh) * 2, 0, sky_h - 1)
             refl = frame[src_y].copy()
             wy = np.arange(wh, dtype=np.float32)[:, None]
             wx = np.arange(self.cols, dtype=np.float32)[None, :]
-            shift = np.round(np.sin(wy * 1.0 - t * 3.4 + wx * 0.08) * 1.3).astype(np.int32)
+            shift = np.round(np.sin(wy * 0.9 - t * 3.2 + wx * 0.08) * 1.3).astype(np.int32)
             col_idx = (np.arange(self.cols)[None, :] + shift) % self.cols
             refl = refl[np.arange(wh)[:, None], col_idx]
-            ripple = 0.55 + 0.25 * np.sin(wy * 1.5 - t * 4.0)
-            frame[sky_h:] = np.clip(refl * ripple[..., None] * 0.72 + np.array([0.01, 0.02, 0.05], np.float32), 0.0, 1.0)
+            ripple = 0.56 + 0.24 * np.sin(wy * 1.3 - t * 3.8)
+            frame[sky_h:] = np.clip(refl * ripple[..., None] * 0.80 + np.array([0.04, 0.07, 0.13], np.float32), 0.0, 1.0)
 
         return np.clip(frame, 0.0, 1.0)
 
@@ -1774,16 +1763,16 @@ class SaturnScene:
         nx = nx0 * cr - ny0 * sr
         ny = nx0 * sr + ny0 * cr
 
-        self.r_p = float(rs.uniform(0.32, 0.40))
+        self.r_p = float(rs.uniform(0.40, 0.48))
         r2 = nx * nx + ny * ny
         self.in_planet = r2 <= (self.r_p ** 2)
         nz = np.sqrt(np.maximum(0.0, self.r_p ** 2 - r2))
 
-        # Directional sunlight from upper-left/front
+        # Directional sunlight from upper-left/front with subtle dark-limb floor so full sphere stays visible
         lx, ly, lz = -0.62, -0.35, 0.70
-        ndotl = np.clip((nx * lx + ny * ly + nz * lz) / max(self.r_p, 1e-4), 0.05, 1.0)
-        limb = np.clip(nz / max(self.r_p, 1e-4), 0.0, 1.0) ** 0.35
-        self.planet_shade = (0.12 + 0.92 * ndotl) * limb
+        ndotl = np.clip((nx * lx + ny * ly + nz * lz) / max(self.r_p, 1e-4), 0.0, 1.0)
+        limb = np.clip(nz / max(self.r_p, 1e-4), 0.0, 1.0) ** 0.30
+        self.planet_shade = (0.18 + 0.86 * ndotl) * limb
         self.lat = ny / max(self.r_p, 1e-4)
         self.lon = np.arctan2(nx, np.maximum(nz, 1e-4))
 
@@ -1849,8 +1838,22 @@ class SaturnScene:
         return np.clip(frame, 0.0, 1.0)
 
 
+def _raster_polygons(cols, rows, aspect, polys, side=1.0, rim_px=3):
+    """Rasterize normalized (x, y) polygons at 2x resolution, returning (fill_mask, rim_mask)."""
+    w2, h2 = cols * 2, rows * 2
+    im = Image.new("L", (w2, h2), 0)
+    dr = ImageDraw.Draw(im)
+    for pts in polys:
+        px = [(((x * side / aspect) + 1.0) * 0.5 * (w2 - 1), (y + 1.0) * 0.5 * (h2 - 1)) for x, y in pts]
+        dr.polygon(px, fill=255)
+    rim_im = im.filter(ImageFilter.MaxFilter(rim_px))
+    fill_arr = np.asarray(im.resize((cols, rows), Image.BOX), dtype=np.float32) / 255.0
+    rim_arr = np.asarray(rim_im.resize((cols, rows), Image.BOX), dtype=np.float32) / 255.0
+    return fill_arr, np.clip(rim_arr - fill_arr, 0.0, 1.0)
+
+
 class WolfScene:
-    """High-contrast howling wolf silhouette on rocky cliff against a giant glowing full moon & falling snow."""
+    """Anatomically crisp howling wolf on crag against a giant moon, pine forest & snow."""
 
     def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
@@ -1861,76 +1864,84 @@ class WolfScene:
         ny = (y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0
 
         side = float(rs.choice([-1.0, 1.0]))
-        wx = nx * side  # normalize wolf facing direction (always faces moon!)
+        wx = nx * side
 
-        # Giant glowing moon directly framing the ENTIRE howling wolf & cliff!
-        mx, my = -0.05, -0.05
+        # Moon framed behind wolf head, ears & snout (moon bottom <= 0.27 so ZERO moon ever leaks under belly!)
+        mx, my = float(rs.uniform(0.00, 0.06)), -0.23
         mr = np.sqrt((wx - mx) ** 2 + (ny - my) ** 2)
-        m_rad = float(rs.uniform(0.56, 0.66))
-        pal = int(rs.randint(0, 3))
-        if pal == 0:  # Ice-Blue Silver Moon
-            m_col, halo_col = [0.78, 0.92, 1.00], [0.22, 0.52, 0.95]
-        elif pal == 1:  # Crimson Blood Moon
-            m_col, halo_col = [1.00, 0.24, 0.14], [0.75, 0.08, 0.16]
-        else:  # Golden Harvest Moon
-            m_col, halo_col = [1.00, 0.72, 0.22], [0.78, 0.34, 0.08]
+        m_rad = float(rs.uniform(0.46, 0.50))
+        pal = (self.seed + int(rs.randint(0, 3))) % 3
+        if pal == 0:  # Luminous Ice-Cyan Silver Moon
+            m_col, core_col, halo_col, rim_c = [0.82, 0.95, 1.00], [0.96, 1.00, 1.00], [0.22, 0.54, 0.98], [0.86, 0.97, 1.00]
+            sil_rgb = [0.09, 0.14, 0.24]
+        elif pal == 1:  # Luminous Harvest Ivory-Amber Moon
+            m_col, core_col, halo_col, rim_c = [1.00, 0.86, 0.56], [1.00, 0.97, 0.80], [0.82, 0.48, 0.16], [1.00, 0.90, 0.62]
+            sil_rgb = [0.12, 0.11, 0.16]
+        else:  # Luminous Ember-Gold Crimson Blood Moon (warm radiant core!)
+            m_col, core_col, halo_col, rim_c = [1.00, 0.48, 0.30], [1.00, 0.84, 0.56], [0.82, 0.18, 0.22], [1.00, 0.68, 0.48]
+            sil_rgb = [0.11, 0.10, 0.15]
 
         crater = _value_noise(rows, cols, max(rows // 4, 3), seed=self.seed ^ 0x19)
-        moon_disc = (mr < m_rad)[..., None] * np.array(m_col, np.float32) * (0.76 + 0.24 * crater)[..., None]
-        halo = np.exp(-((mr / (m_rad * 1.55)) ** 2))[..., None] * np.array(halo_col, np.float32) * 0.48
-        # Soft twilight gradient so pine ridge & wolf contours also read outside moon disc
-        twilight = np.clip((ny + 0.2) * 0.35, 0.0, 0.22)[..., None] * np.array(halo_col, np.float32)
-        sky = twilight + halo + moon_disc
+        limb_dark = 1.0 - 0.16 * np.clip(mr / max(m_rad, 1e-4), 0.0, 1.0) ** 2
+        moon_edge = np.clip((m_rad - mr) * rows * 0.55 + 0.5, 0.0, 1.0)
+        core_mix = np.exp(-((mr / (m_rad * 0.62)) ** 2))[..., None] * 0.55
+        moon_base = np.array(m_col, np.float32) * (1.0 - core_mix) + np.array(core_col, np.float32) * core_mix
+        moon_tex = moon_base * ((0.80 + 0.20 * crater) * limb_dark)[..., None]
+        halo = np.exp(-((mr / (m_rad * 1.40)) ** 2))[..., None] * np.array(halo_col, np.float32) * 0.48
+        sky = halo * (1.0 - moon_edge)[..., None] + moon_tex * moon_edge[..., None]
 
-        # Crisp rocky crag dropping sharply on the right side
-        cliff_y = 0.44 + 0.65 * np.maximum(0.0, wx - 0.08) + 0.03 * np.sin(wx * 16.0)
-        in_cliff = ny >= cliff_y
+        # Heroic sculpted howling wolf (smooth neck arch into broad back, grounded stance on crag)
+        wolf_main = [
+            # Smooth arched back & proud neck nape -> back of skull (no pinched neck!)
+            (-0.38, 0.26), (-0.26, 0.13), (-0.16, 0.01), (-0.11, -0.10), (-0.06, -0.18),
+            # Tall broad wolf ears with unmistakable V-notch between them
+            (-0.07, -0.36), (0.01, -0.22), (0.07, -0.37), (0.14, -0.20),
+            # Strong sloping brow -> bold 48-deg upward howling snout -> nose tip
+            (0.22, -0.26), (0.39, -0.44), (0.42, -0.37),
+            # Upper mouth back to hinge (carves crisp glowing moon wedge inside open jaw!)
+            (0.26, -0.22), (0.21, -0.16),
+            # Bold distinct lower jaw -> chin
+            (0.35, -0.23), (0.33, -0.16), (0.20, -0.07),
+            # Thick winter neck ruff & proud chest fur -> solid braced foreleg & seated thigh
+            (0.24, 0.02), (0.18, 0.09), (0.25, 0.17), (0.17, 0.24), (0.20, 0.31),
+            (0.16, 0.45), (0.22, 0.46), (0.06, 0.46), (0.02, 0.36),
+            (-0.09, 0.37), (-0.12, 0.46), (-0.39, 0.46), (-0.40, 0.35),
+        ]
+        tail_poly = [(-0.34, 0.30), (-0.48, 0.39), (-0.57, 0.53), (-0.61, 0.64), (-0.50, 0.60), (-0.40, 0.45), (-0.32, 0.35)]
+        cliff_poly = [
+            (-aspect * 1.05, 1.05), (-aspect * 1.05, 0.64), (-0.76, 0.56), (-0.49, 0.48),
+            (-0.39, 0.45), (0.24, 0.45), (0.35, 0.55), (0.46, 0.72),
+            (0.60, 0.90), (0.74, 1.05),
+        ]
+        polys = [wolf_main, tail_poly, cliff_poly]
 
-        # Wolf silhouette framed cleanly at wx ~ -0.10 .. +0.10 right inside the moon disc!
-        def ell(cx, cy, rx, ry, ang=0.0):
-            ca, sa = np.cos(ang), np.sin(ang)
-            dx, dy = wx - cx, ny - cy
-            u = dx * ca + dy * sa
-            v = -dx * sa + dy * ca
-            return (u / rx) ** 2 + (v / ry) ** 2 <= 1.0
+        for i, px_c in enumerate(np.linspace(-aspect * 0.90, -0.56, 5)):
+            base_y = 0.61 - 0.03 * i
+            h_t = float(rs.uniform(0.28, 0.44))
+            w_t = h_t * 0.28
+            polys.append([
+                (px_c, base_y - h_t),
+                (px_c + w_t * 0.45, base_y - h_t * 0.62), (px_c + w_t * 0.20, base_y - h_t * 0.62),
+                (px_c + w_t * 0.75, base_y - h_t * 0.30), (px_c + w_t * 0.35, base_y - h_t * 0.30),
+                (px_c + w_t, base_y), (px_c - w_t, base_y),
+                (px_c - w_t * 0.35, base_y - h_t * 0.30), (px_c - w_t * 0.75, base_y - h_t * 0.30),
+                (px_c - w_t * 0.20, base_y - h_t * 0.62), (px_c - w_t * 0.45, base_y - h_t * 0.62),
+            ])
 
-        def seg(x0, y0, x1, y1, rad):
-            dx, dy = x1 - x0, y1 - y0
-            l2 = max(dx * dx + dy * dy, 1e-6)
-            t_s = np.clip(((wx - x0) * dx + (ny - y0) * dy) / l2, 0.0, 1.0)
-            px, py = x0 + t_s * dx, y0 + t_s * dy
-            return ((wx - px) ** 2 + (ny - py) ** 2) <= rad * rad
+        sil_fill, sil_rim = _raster_polygons(cols, rows, aspect, polys, side=side, rim_px=3)
+        fur_tex = _value_noise(rows, cols, 3, seed=self.seed ^ 0x62)
+        interior_col = (np.array(sil_rgb, np.float32) * (0.76 + 0.34 * fur_tex)[..., None]) * sil_fill[..., None]
+        moon_prox = np.exp(-((mr / (m_rad * 1.45)) ** 2))
+        # Moonlit contour strictly on upper wolf silhouette (zero rim inside underbelly/cliff seam!)
+        upper_rim = np.clip(0.85 - (ny - my) * 0.85, 0.15, 1.0) * np.clip((0.36 - ny) * 8.0, 0.0, 1.0)
+        rim_glow = (sil_rim * upper_rim * (0.30 + 0.70 * moon_prox))[..., None] * np.array(rim_c, np.float32) * 0.88
 
-        wolf = (
-            ell(-0.08, 0.22, 0.16, 0.085, -0.24)        # torso & chest
-            | ell(0.03, 0.11, 0.075, 0.085, -0.45)      # muscular shoulders/neck
-            | ell(0.07, 0.00, 0.055, 0.050, -0.65)      # head
-            | seg(0.08, -0.01, 0.17, -0.13, 0.026)      # howling snout pointing up!
-            | seg(0.03, -0.02, 0.00, -0.11, 0.016)      # pointed ear 1
-            | seg(0.06, -0.02, 0.04, -0.10, 0.015)      # pointed ear 2
-            | seg(0.01, 0.20, 0.05, 0.45, 0.022)        # front leg 1
-            | seg(-0.03, 0.22, -0.02, 0.46, 0.021)      # front leg 2
-            | seg(-0.18, 0.26, -0.23, 0.47, 0.026)      # hind leg 1
-            | seg(-0.14, 0.27, -0.17, 0.46, 0.022)      # hind leg 2
-            | seg(-0.21, 0.25, -0.36, 0.36, 0.028)      # bushy tail
-        )
-
-        # Distant pine trees along lower left ridge
-        pine_mask = np.zeros((rows, cols), dtype=bool)
-        for px_c in np.linspace(-aspect * 0.9, -0.45, 6):
-            ph_t = float(rs.uniform(0.18, 0.32))
-            base_y = 0.46 + 0.05 * np.sin(px_c * 8.0)
-            in_cone = (ny <= base_y) & (ny >= base_y - ph_t) & (np.abs(wx - px_c) <= ((ny - (base_y - ph_t)) / ph_t) * 0.07)
-            pine_mask |= in_cone
-
-        self.silhouette = in_cliff | wolf | pine_mask
-        # Subtle rim glow where silhouette meets bright moon
-        self.bg = np.where(self.silhouette[..., None], np.array([0.015, 0.018, 0.030], np.float32), sky)
-        self.stars = (rs.rand(rows, cols) > 0.980) & (~self.silhouette) & (mr > m_rad * 1.1)
+        self.sil_occ = sil_fill > 0.20
+        self.bg = sky * (1.0 - sil_fill)[..., None] + interior_col + rim_glow
+        self.stars = (rs.rand(rows, cols) > 0.980) & (~self.sil_occ) & (mr > m_rad * 1.16) & (ny < 0.45)
         self.star_ph = rs.uniform(0, 6.28, (rows, cols)).astype(np.float32)
 
-        # Drifting snow / wind sparks
-        n_sn = max(60, cols // 4)
+        n_sn = max(65, cols // 4)
         self.sn_x = rs.uniform(0, cols, n_sn).astype(np.float32)
         self.sn_y = rs.uniform(0, rows, n_sn).astype(np.float32)
         self.sn_vx = side * rs.uniform(4.0, 9.0, n_sn).astype(np.float32)
@@ -1946,87 +1957,297 @@ class WolfScene:
         self.sn_y = (self.sn_y + self.sn_vy * step) % self.rows
         ix = np.clip(self.sn_x.astype(np.int32), 0, self.cols - 1)
         iy = np.clip(self.sn_y.astype(np.int32), 0, self.rows - 1)
-        frame[iy, ix] = np.maximum(frame[iy, ix], np.array([0.92, 0.96, 1.0], np.float32))
+        # Never render snow spots over dark foreground cliff/trees (would look like stray stars!)
+        air = ~self.sil_occ[iy, ix]
+        if air.any():
+            frame[iy[air], ix[air]] = np.maximum(frame[iy[air], ix[air]], np.array([0.92, 0.96, 1.0], np.float32))
         return np.clip(frame, 0.0, 1.0)
 
 
 class SamuraiScene:
-    """Chiaroscuro Ronin silhouette with katana & flowing cloak before a colossal crimson sun & wind embers."""
+    """Two reference-inspired Samurai compositions:
+    Mode 0: Crimson Sumi-e Sun + S-Curved Gnarled Sakura Tree + Flared Checkered Armored Samurai + Red Sash.
+    Mode 1: Oni Horned Samurai (Metallic Steel-Blue Armor) + Thin Dual Glowing Katanas + Layered Sakura Canopy.
+    """
 
     def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
         rs, self.seed = _make_rng(seed)
+        self.rs = rs
         y, x = np.mgrid[0:rows, 0:cols]
         aspect = (cols / max(1, rows)) * 0.5
+        self.aspect = aspect
         nx = ((x.astype(np.float32) / max(1, cols - 1)) * 2.0 - 1.0) * aspect
         ny = (y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0
 
+        self.mode = int(rs.randint(0, 2))
+        if self.mode == 0:
+            self._init_sumie_samurai(cols, rows, aspect, nx, ny, rs)
+        else:
+            self._init_oni_samurai(cols, rows, aspect, nx, ny, rs)
+
+    def _init_sumie_samurai(self, cols, rows, aspect, nx, ny, rs):
+        # Mode 0 (Reference Image 1): Sumi-e Crimson Sun + Gnarled Sakura + A-line Flared Checkered Samurai
         side = float(rs.choice([-1.0, 1.0]))
         sx = nx * side
-        self.sx, self.ny = sx, ny
+        self.sx, self.ny, self.side = sx, ny, side
 
-        # Colossal saturated crimson/amber sun framing BOTH the Ronin and his fluttering cloak!
-        sun_r = np.sqrt((sx + 0.06) ** 2 + (ny + 0.04) ** 2)
-        sun_rad = float(rs.uniform(0.62, 0.74))
-        pal = int(rs.randint(0, 2))
-        if pal == 0:
-            c_sun_top, c_sun_bot = np.array([1.00, 0.32, 0.02], np.float32), np.array([0.85, 0.04, 0.10], np.float32)
-            self.ember_col = np.array([1.00, 0.55, 0.12], np.float32)
-        else:
-            c_sun_top, c_sun_bot = np.array([0.98, 0.14, 0.48], np.float32), np.array([0.55, 0.04, 0.32], np.float32)
-            self.ember_col = np.array([1.00, 0.45, 0.80], np.float32)
+        # Soft atmospheric twilight mist halo behind Samurai & tree (high-contrast backdrop below sun!)
+        bg_r = np.sqrt((sx * 0.68) ** 2 + (ny - 0.10) ** 2)
+        mist_tex = _value_noise(rows, cols, max(rows // 3, 4), seed=self.seed ^ 0x43)
+        bg = (np.exp(-((bg_r / 0.85) ** 2)) * (0.20 + 0.10 * mist_tex))[..., None] * np.array([0.52, 0.56, 0.72], np.float32)
 
-        s_t = np.clip((ny + 0.7) / 1.4, 0.0, 1.0)[..., None]
-        sun_col = c_sun_top * (1.0 - s_t) + c_sun_bot * s_t
-        halo = np.exp(-((sun_r / (sun_rad * 1.45)) ** 2))[..., None] * c_sun_bot * 0.42
-        sky = halo + (sun_r < sun_rad)[..., None] * sun_col
+        # Luminous mottled crimson-vermilion sun centered higher (cy=-0.36) so Samurai armor stands cleanly below it!
+        sun_cx, sun_cy = -0.14, -0.36
+        sun_r = np.sqrt((sx - sun_cx) ** 2 + (ny - sun_cy) ** 2)
+        sun_rad = float(rs.uniform(0.42, 0.48))
+        tex = _value_noise(rows, cols, max(rows // 4, 3), seed=self.seed ^ 0x31)
+        sun_col = np.array([1.00, 0.20, 0.22], np.float32) * (0.78 + 0.24 * tex)[..., None]
+        halo = np.exp(-((sun_r / (sun_rad * 1.32)) ** 2))[..., None] * np.array([0.78, 0.10, 0.16], np.float32) * 0.38
+        bg = bg + halo
+        bg = np.where((sun_r < sun_rad)[..., None], sun_col, bg)
 
-        # Sharp dramatic cliff ledge ending right in front of the Ronin
-        cliff = ny >= (0.48 + 0.60 * np.maximum(0.0, sx - 0.04) + 0.025 * np.sin(sx * 14.0))
+        # Clean organically tapered hillside descending left and rising smoothly right toward tree roots
+        hill_poly = [
+            (-aspect * 1.05, 1.05), (-aspect * 1.05, 0.96), (-0.95, 0.91), (-0.52, 0.84), (-0.14, 0.77),
+            (0.26, 0.70), (0.62, 0.60), (0.95, 0.50), (aspect * 1.05, 0.48), (aspect * 1.05, 1.05),
+        ]
+        hill_fill, hill_rim = _raster_polygons(cols, rows, aspect, [hill_poly], side=side, rim_px=3)
+        hill_tex = _value_noise(rows, cols, max(rows // 4, 3), seed=self.seed ^ 0x71)
+        hill_col = (np.array([0.16, 0.18, 0.24], np.float32) * (0.72 + 0.42 * hill_tex)[..., None]) * hill_fill[..., None]
+        hill_col += hill_rim[..., None] * np.array([0.56, 0.62, 0.76], np.float32) * 0.85
+        bg = bg * (1.0 - hill_fill)[..., None] + hill_col
 
-        def seg(x0, y0, x1, y1, rad):
-            dx, dy = x1 - x0, y1 - y0
-            l2 = max(dx * dx + dy * dy, 1e-6)
-            t_s = np.clip(((sx - x0) * dx + (ny - y0) * dy) / l2, 0.0, 1.0)
-            return ((sx - (x0 + t_s * dx)) ** 2 + (ny - (y0 + t_s * dy)) ** 2) <= rad * rad
+        # S-curved gnarled Sakura trunk + fine overhanging twigs carving cleanly across the crimson sun
+        w2, h2 = cols * 2, rows * 2
+        tree_im = Image.new("L", (w2, h2), 0)
+        tdr = ImageDraw.Draw(tree_im)
 
-        # Conical kasa straw hat + head + torso + legs + long diagonal katana (framed around sx = -0.06)
-        hat = (ny <= 0.01) & (ny >= -0.10) & (np.abs(sx + 0.06) <= (ny + 0.10) * 2.35)
-        body = (
-            hat
-            | seg(-0.06, 0.00, -0.06, 0.27, 0.048)      # torso
-            | seg(-0.05, 0.26, 0.03, 0.50, 0.025)       # front leg
-            | seg(-0.07, 0.26, -0.15, 0.50, 0.025)      # back leg
-            | seg(-0.12, 0.14, 0.28, 0.30, 0.011)       # long katana blade
-        )
-        self.base_sil = cliff | body
-        self.sky_bg = sky
-        self.side = side
+        def to_px(x_val, y_val):
+            return (((x_val * side / aspect) + 1.0) * 0.5 * (w2 - 1), (y_val + 1.0) * 0.5 * (h2 - 1))
 
-        n_emb = max(70, cols // 3)
-        self.ex = rs.uniform(0, cols, n_emb).astype(np.float32)
-        self.ey = rs.uniform(0, rows, n_emb).astype(np.float32)
-        self.evx = side * rs.uniform(10.0, 20.0, n_emb).astype(np.float32)
-        self.eph = rs.uniform(0, 6.28, n_emb).astype(np.float32)
+        def draw_bezier(p0, p1, p2, w_start, w_end, steps=28):
+            pts_b = []
+            for k in range(steps + 1):
+                u = k / steps
+                bx = (1 - u) ** 2 * p0[0] + 2 * (1 - u) * u * p1[0] + u ** 2 * p2[0]
+                by = (1 - u) ** 2 * p0[1] + 2 * (1 - u) * u * p1[1] + u ** 2 * p2[1]
+                pts_b.append((bx, by, w_start + (w_end - w_start) * u))
+            for k in range(steps):
+                (x0, y0), r0 = to_px(*pts_b[k][:2]), pts_b[k][2]
+                (x1, y1), _ = to_px(*pts_b[k + 1][:2]), pts_b[k + 1][2]
+                tdr.line([x0, y0, x1, y1], fill=255, width=max(1, int(round(r0))))
+
+        draw_bezier((0.76, 0.58), (0.94, 0.20), (0.50, -0.19), w_start=15, w_end=6)
+        draw_bezier((0.71, 0.58), (0.82, 0.22), (0.50, -0.19), w_start=10, w_end=5)
+        draw_bezier((0.52, -0.18), (0.16, -0.38), (-0.48, -0.30), w_start=7, w_end=2)
+        draw_bezier((0.24, -0.28), (-0.06, -0.48), (-0.40, -0.56), w_start=5, w_end=2)
+        draw_bezier((0.54, -0.17), (0.76, -0.34), (1.02, -0.24), w_start=6, w_end=2)
+        draw_bezier((0.04, -0.30), (-0.18, -0.18), (-0.42, -0.14), w_start=4, w_end=2)
+
+        tree_mask = np.asarray(tree_im.resize((cols, rows), Image.BOX), dtype=np.float32) / 255.0
+        tree_rim = np.asarray(tree_im.filter(ImageFilter.MaxFilter(3)).resize((cols, rows), Image.BOX), dtype=np.float32) / 255.0
+        tree_rim = np.clip(tree_rim - tree_mask, 0.0, 1.0)
+        bg = bg * (1.0 - tree_mask)[..., None] + np.array([0.14, 0.14, 0.19], np.float32) * tree_mask[..., None] + tree_rim[..., None] * np.array([0.52, 0.56, 0.68], np.float32)
+
+        # Airy separate snowy-white blossom clusters along branches (organic vertical scatter, NO horizontal white bar!)
+        branch_anchors = [
+            (-0.44, -0.30), (-0.28, -0.36), (-0.14, -0.34), (0.04, -0.37),
+            (0.24, -0.26), (0.42, -0.16), (0.64, -0.30), (0.88, -0.21),
+            (-0.35, -0.52), (-0.18, -0.46), (-0.04, -0.44), (-0.30, -0.16), (-0.12, -0.20),
+        ]
+        bl_im = Image.new("L", (w2, h2), 0)
+        bdr = ImageDraw.Draw(bl_im)
+        for cx_b, cy_b in branch_anchors:
+            for _ in range(3):
+                px_c = cx_b + float(rs.normal(0.0, 0.042))
+                py_c = cy_b + float(rs.normal(0.0, 0.036))
+                for _sub in range(3):
+                    ux, uy = to_px(px_c + float(rs.uniform(-0.020, 0.020)), py_c + float(rs.uniform(-0.015, 0.015)))
+                    ry_px = max(1.4, rows * float(rs.uniform(0.024, 0.040)))
+                    rx_px = ry_px * 1.85
+                    bdr.ellipse([ux - rx_px, uy - ry_px, ux + rx_px, uy + ry_px], fill=255)
+        self.blossom_mask = np.clip(np.asarray(bl_im.resize((cols, rows), Image.BOX), dtype=np.float32) / 255.0, 0.0, 1.0)
+        self.blossom_mask = (self.blossom_mask > 0.25).astype(np.float32)
+
+        # Bold wide Sumi-e Samurai profile: luminous Kabuto helmet + left profile face + crimson crest + 22.0 checkered armor!
+        samurai_polys = [
+            [(-0.22, 0.04), (-0.15, -0.02), (-0.03, 0.00), (0.06, 0.11), (0.10, 0.17),
+             (-0.05, 0.16), (-0.13, 0.21), (-0.21, 0.20), (-0.22, 0.12), (-0.29, 0.09), (-0.23, 0.08)],
+            [(-0.22, 0.04), (-0.34, -0.08), (-0.25, 0.06)],
+            [(-0.24, 0.19), (-0.02, 0.19), (0.02, 0.35), (0.10, 0.56), (-0.07, 0.58),
+             (-0.28, 0.57), (-0.22, 0.37)],
+            [(-0.21, 0.29), (-0.36, 0.36), (-0.32, 0.41), (-0.16, 0.34)],
+            [(-0.22, 0.56), (-0.14, 0.56), (-0.15, 0.78), (-0.24, 0.78)],
+            [(-0.08, 0.56), (-0.01, 0.56), (0.00, 0.75), (-0.07, 0.75)],
+            [(-0.40, 0.38), (0.24, 0.49), (0.23, 0.52), (-0.41, 0.41)],
+        ]
+        s_fill, s_rim = _raster_polygons(cols, rows, aspect, samurai_polys, side=side, rim_px=3)
+        checker = (((np.floor(sx * 22.0).astype(np.int32) + np.floor(ny * 22.0).astype(np.int32)) & 1) == 0)
+        in_helmet = ny < 0.19
+        armor_zone = (ny >= 0.19) & (ny <= 0.57)
+        # Helmet & flared shikoro ridges read brightly (no headless void!), torso checkered!
+        helmet_shade = np.where((np.sin((ny - sx * 0.2) * 55.0) > 0.0), 0.78, 0.36)
+        armor_shade = np.where(armor_zone & checker, 0.96, np.where(in_helmet, helmet_shade, 0.20))[..., None]
+        armor_col = (np.array([0.94, 0.96, 1.00], np.float32) * armor_shade) * s_fill[..., None]
+        crest_red = (sx < -0.22) & (ny >= -0.09) & (ny <= 0.07)
+        armor_col = np.where(crest_red[..., None] & (s_fill[..., None] > 0.3), np.array([1.00, 0.18, 0.24], np.float32), armor_col)
+        armor_col += s_rim[..., None] * np.array([1.00, 0.92, 0.96], np.float32) * 1.05
+
+        self.bg_base = bg
+        self.hill_mask = hill_fill > 0.15
+        self.samurai_fill = s_fill
+        self.samurai_col = armor_col
+
+        # Keep drifting crimson & blush petals strictly in open air above hillside!
+        n_pet = max(48, cols // 4)
+        self.px = rs.uniform(0, cols, n_pet).astype(np.float32)
+        self.py = rs.uniform(0, rows * 0.72, n_pet).astype(np.float32)
+        self.pvx = -side * rs.uniform(5.0, 11.0, n_pet).astype(np.float32)
+        self.pvy = rs.uniform(2.5, 6.0, n_pet).astype(np.float32)
+        self.pph = rs.uniform(0, 6.28, n_pet).astype(np.float32)
+        self.pcol = np.array([[1.0, 0.14, 0.26], [1.0, 0.68, 0.80], [1.0, 0.92, 0.95]], np.float32)[rs.randint(0, 3, n_pet)]
+
+    def _init_oni_samurai(self, cols, rows, aspect, nx, ny, rs):
+        # Mode 1 (Reference Image 2): Metallic Steel-Blue Oni Samurai + Two Bold Curved Horns + Flared Sode + Thin Katanas
+        self.nx, self.ny = nx, ny
+        mist = _value_noise(rows, cols, max(rows // 3, 4), seed=self.seed ^ 0x51)
+        fin_noise = _value_noise(rows, cols, 3, seed=self.seed ^ 0x59)
+        # Clean obsidian lower corners (zero noisy mist blocks at y>0.3)
+        sky = np.array([0.015, 0.022, 0.055], np.float32) + (mist * np.clip(0.3 - np.abs(ny), 0.0, 0.25))[..., None] * np.array([0.08, 0.12, 0.24], np.float32)
+
+        # Sakura blossoms HIGH above helmet & WIDE outside shoulders so curved Oni horns cut crisp against dark space!
+        bough_polys = [
+            [(-0.98, -0.44), (-0.52, -0.34), (-0.18, -0.20), (-0.22, -0.14), (-0.58, -0.27), (-1.02, -0.37)],
+            [(0.98, -0.44), (0.52, -0.34), (0.18, -0.20), (0.22, -0.14), (0.58, -0.27), (1.02, -0.37)],
+            [(-0.72, -0.82), (-0.36, -0.56), (-0.12, -0.44), (-0.16, -0.39), (-0.42, -0.50), (-0.78, -0.76)],
+            [(0.72, -0.82), (0.36, -0.56), (0.12, -0.44), (0.16, -0.39), (0.42, -0.50), (0.78, -0.76)],
+        ]
+        b_fill, _ = _raster_polygons(cols, rows, aspect, bough_polys, side=1.0, rim_px=3)
+
+        canopy = np.zeros((rows, cols, 3), np.float32)
+        puffs = [
+            (-0.68, -0.58, 0.26), (0.68, -0.58, 0.26), (0.0, -0.88, 0.24),
+            (-0.74, -0.22, 0.22), (0.74, -0.22, 0.22),
+            (-0.46, -0.76, 0.20), (0.46, -0.76, 0.20),
+            (-0.88, 0.02, 0.16), (0.88, 0.02, 0.16),
+        ]
+        for cx_p, cy_p, rad_p in puffs:
+            d = np.sqrt((nx - cx_p) ** 2 + (ny - cy_p) ** 2)
+            blob = np.exp(-((d / rad_p) ** 2)) * (0.38 + 0.62 * fin_noise) * (0.55 + 0.45 * mist)
+            canopy += blob[..., None] * np.array([0.96, 0.16, 0.50], np.float32) * 0.92
+        rim_halo = np.exp(-((np.sqrt((nx * 1.1) ** 2 + (ny + 0.06) ** 2) / 0.26) ** 2)) * np.clip((ny + 0.40) * 4.0, 0.0, 1.0)
+        canopy += rim_halo[..., None] * np.array([1.0, 0.52, 0.78], np.float32) * 0.36
+        bg_canopy = np.clip(sky + canopy, 0.0, 1.0)
+        bg_canopy = bg_canopy * (1.0 - b_fill * 0.72)[..., None] + np.array([0.08, 0.06, 0.11], np.float32) * (b_fill * 0.72)[..., None]
+        self.bg_base = np.clip(bg_canopy, 0.0, 1.0)
+
+        # Wide separated inward-curving Oni horns (open deep U-gap nx=-0.18..+0.18!) + distinct neck indent + wide sode
+        helmet_polys = [
+            [(0.0, -0.52), (0.14, -0.47), (0.17, -0.35), (0.28, -0.26), (0.14, -0.23),
+             (-0.14, -0.23), (-0.28, -0.26), (-0.17, -0.35), (-0.14, -0.47)],
+            [(-0.13, -0.46), (-0.34, -0.66), (-0.23, -0.85), (-0.23, -0.67), (-0.08, -0.47)],
+            [(0.13, -0.46), (0.34, -0.66), (0.23, -0.85), (0.23, -0.67), (0.08, -0.47)],
+        ]
+        sode_polys = [
+            [(-0.13, -0.19), (-0.50, -0.13), (-0.59, 0.10), (-0.32, 0.15), (-0.14, 0.01)],
+            [(0.13, -0.19), (0.50, -0.13), (0.59, 0.10), (0.32, 0.15), (0.14, 0.01)],
+        ]
+        torso_polys = [
+            [(-0.13, -0.22), (0.13, -0.22), (0.16, -0.10), (0.20, 0.22), (0.28, 0.94), (-0.28, 0.94), (-0.20, 0.22), (-0.16, -0.10)],
+            [(-0.24, 0.11), (0.24, 0.11), (0.20, 0.28), (-0.20, 0.28)],
+        ]
+        katana_polys = [
+            [(-0.05, 0.24), (-0.68, 0.60), (-0.66, 0.62), (-0.03, 0.26)],
+            [(0.05, 0.24), (0.68, 0.60), (0.66, 0.62), (0.03, 0.26)],
+        ]
+
+        h_fill, h_rim = _raster_polygons(cols, rows, aspect, helmet_polys, side=1.0, rim_px=3)
+        s_fill, s_rim = _raster_polygons(cols, rows, aspect, sode_polys, side=1.0, rim_px=3)
+        t_fill, t_rim = _raster_polygons(cols, rows, aspect, torso_polys, side=1.0, rim_px=3)
+        k_fill, k_rim = _raster_polygons(cols, rows, aspect, katana_polys, side=1.0, rim_px=3)
+
+        steel_light = np.clip(1.0 - np.abs(nx) * 1.2, 0.42, 1.0)[..., None]
+
+        # 1. Torso chest armor + bright steel collar gorget (no black gaps!) + crimson sakura waist reflection + pleated hakama
+        in_hakama = ny > 0.28
+        in_gorget = (ny >= -0.24) & (ny <= -0.14)
+        pleats = (0.34 + 0.66 * np.abs(np.sin(nx * 46.0)))[..., None]
+        chest_ribs = (0.46 + 0.54 * np.abs(np.sin((ny - np.abs(nx) * 0.25) * 40.0)))[..., None]
+        waist_crimson = np.exp(-(((ny - 0.14) / 0.11) ** 2)) * np.exp(-((nx / 0.18) ** 2))
+        chest_col = np.array([0.28, 0.44, 0.68], np.float32) * chest_ribs * steel_light
+        chest_col = np.where(in_gorget[..., None], np.array([0.52, 0.72, 0.96], np.float32) * steel_light, chest_col)
+        hakama_col = np.array([0.16, 0.24, 0.40], np.float32) * pleats
+        torso_rgb = np.where(in_hakama[..., None], hakama_col, chest_col) * t_fill[..., None]
+        torso_rgb += waist_crimson[..., None] * np.array([1.0, 0.18, 0.52], np.float32) * t_fill[..., None]
+        torso_rgb += t_rim[..., None] * np.array([0.65, 0.78, 0.98], np.float32) * 0.75
+
+        # 2. Curved layered sode pauldrons painted IN FRONT of torso edges!
+        ribs = (0.42 + 0.58 * np.abs(np.sin((ny + np.abs(nx) * 0.30) * 58.0)))[..., None]
+        sode_rgb = np.array([0.34, 0.52, 0.80], np.float32) * ribs * s_fill[..., None] + s_rim[..., None] * np.array([0.82, 0.92, 1.0], np.float32)
+
+        # 3. Oni Kabuto Helmet painted on top + dark shadow visor + glowing V-slit & central ridge!
+        helmet_rgb = np.array([0.28, 0.44, 0.70], np.float32) * steel_light * h_fill[..., None] + h_rim[..., None] * np.array([0.82, 0.94, 1.0], np.float32) * 1.15
+        face_cav = (np.abs(nx) < 0.08) & (ny > -0.37) & (ny < -0.25)
+        helmet_rgb = np.where(face_cav[..., None], np.array([0.05, 0.07, 0.12], np.float32), helmet_rgb)
+        visor = ((np.abs(ny + 0.31 - np.abs(nx) * 0.28) < 0.017) & (np.abs(nx) < 0.07)) | ((np.abs(nx) < 0.012) & (ny > -0.57) & (ny < -0.34))
+        helmet_rgb = np.where(visor[..., None], np.array([0.92, 0.96, 1.0], np.float32), helmet_rgb)
+
+        # Composite armor cleanly in Painter's Order: torso -> sode -> helmet -> thin glowing katanas
+        armor_rgb = torso_rgb
+        armor_rgb = armor_rgb * (1.0 - s_fill)[..., None] + sode_rgb
+        armor_rgb = armor_rgb * (1.0 - h_fill)[..., None] + helmet_rgb
+        katana_rgb = k_fill[..., None] * np.array([1.0, 0.90, 0.96], np.float32) + k_rim[..., None] * np.array([1.0, 0.16, 0.52], np.float32)
+        armor_rgb = armor_rgb * (1.0 - k_fill)[..., None] + katana_rgb
+
+        self.armor_fill = np.clip(np.maximum.reduce([t_fill, s_fill, h_fill, k_fill]), 0.0, 1.0)
+        self.armor_rgb = np.clip(armor_rgb, 0.0, 1.0)
+
+        n_pet = max(75, cols // 3)
+        self.px = rs.uniform(0, cols, n_pet).astype(np.float32)
+        self.py = rs.uniform(0, rows, n_pet).astype(np.float32)
+        self.pvy = rs.uniform(4.0, 9.5, n_pet).astype(np.float32)
+        self.pph = rs.uniform(0, 6.28, n_pet).astype(np.float32)
+        self.pcol = np.array([[1.0, 0.15, 0.48], [1.0, 0.55, 0.78], [1.0, 0.88, 0.94]], np.float32)[rs.randint(0, 3, n_pet)]
 
     def render(self, t, dt):
-        # Animated fluttering Ronin cloak/scarf streaming cleanly inside the sun disc!
-        in_cloak_x = (self.sx >= -0.52) & (self.sx <= -0.06)
-        dist_back = np.maximum(0.0, -0.06 - self.sx)
-        cloak_top = 0.04 + 0.14 * dist_back + 0.040 * np.sin(dist_back * 15.0 - t * 5.2)
-        cloak_bot = 0.22 + 0.22 * dist_back + 0.048 * np.sin(dist_back * 13.0 - t * 5.2 + 0.8)
-        cloak = in_cloak_x & (self.ny >= cloak_top) & (self.ny <= cloak_bot)
-
-        sil = self.base_sil | cloak
-        frame = np.where(sil[..., None], np.array([0.015, 0.012, 0.020], np.float32), self.sky_bg)
-
         step = max(0.001, min(dt, 0.1))
-        self.ex = (self.ex + self.evx * step) % self.cols
-        self.ey = (self.ey + 2.5 * np.sin(t * 2.2 + self.eph) * step) % self.rows
-        ix = np.clip(self.ex.astype(np.int32), 0, self.cols - 1)
-        iy = np.clip(self.ey.astype(np.int32), 0, self.rows - 1)
-        frame[iy, ix] = np.maximum(frame[iy, ix], self.ember_col)
-        return np.clip(frame, 0.0, 1.0)
+        if self.mode == 0:
+            frame = self.bg_base.copy()
+
+            # Bold crisp snowy-white multi-lobe sakura flower clusters cutting dramatically across red sun & dark limbs!
+            m_b = self.blossom_mask > 0.25
+            frame = np.where(m_b[..., None], np.array([1.00, 0.96, 0.98], np.float32), frame)
+
+            # Vivid crimson obi waist ribbons fluttering left from cinched waist
+            in_sash = (self.sx >= -0.54) & (self.sx <= -0.22)
+            db = np.maximum(0.0, -0.22 - self.sx)
+            r1 = in_sash & (np.abs(self.ny - (0.38 + 0.20 * db + 0.025 * np.sin(db * 15.0 - t * 5.0))) < 0.016)
+            r2 = in_sash & (np.abs(self.ny - (0.43 + 0.26 * db + 0.025 * np.sin(db * 13.0 - t * 4.5 + 1.0))) < 0.014)
+            frame = np.where((r1 | r2)[..., None], np.array([1.00, 0.16, 0.24], np.float32), frame)
+
+            # Composite A-line checkered Samurai silhouette + crimson/blush rim highlights
+            frame = frame * (1.0 - self.samurai_fill)[..., None] + self.samurai_col
+            self.px = (self.px + (self.pvx + 2.5 * np.sin(t * 1.8 + self.pph)) * step) % self.cols
+            self.py = (self.py + self.pvy * step) % (self.rows * 0.72)
+
+            ix = np.clip(self.px.astype(np.int32), 0, self.cols - 1)
+            iy = np.clip(self.py.astype(np.int32), 0, self.rows - 1)
+            air = ~self.hill_mask[iy, ix]
+            if air.any():
+                frame[iy[air], ix[air]] = np.maximum(frame[iy[air], ix[air]], self.pcol[air])
+            return np.clip(frame, 0.0, 1.0)
+        else:
+            pulse = 0.90 + 0.10 * np.sin(t * 2.5)
+            frame = self.bg_base * pulse
+            frame = frame * (1.0 - self.armor_fill)[..., None] + self.armor_rgb
+            self.px = (self.px + 3.0 * np.sin(t * 1.5 + self.pph) * step) % self.cols
+            self.py = (self.py + self.pvy * step) % self.rows
+
+            ix = np.clip(self.px.astype(np.int32), 0, self.cols - 1)
+            iy = np.clip(self.py.astype(np.int32), 0, self.rows - 1)
+            frame[iy, ix] = np.maximum(frame[iy, ix], self.pcol)
+            return np.clip(frame, 0.0, 1.0)
 
 
 BUILTIN_SCENES = {
