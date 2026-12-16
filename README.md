@@ -14,11 +14,14 @@ Videoları ve **kendi yazdığınız Python sahnelerini** gerçek zamanlı, renk
 ## v2.0 ile Gelen Yenilikler
 
 - **Windows 11 24H2 / 25H2+ DWM Katman Motoru:** `Progman` içine `WS_EX_LAYERED` + `UpdateLayeredWindow` ile doğrudan `SHELLDLL_DefView` (masaüstü simgeleri) altına ve sistem duvar kağıdının üstüne gömülür.
-- **Hazır Canlı ASCII Sahneler (`--scene`):** Video dosyası olmadan sonsuz döngüde çalışan **20 dahili sahne** + **`random` (sürpriz mod)** — her açılışta fiziksel/matematiksel sınırlar içinde yeni bir varyasyon üretir:
+- **Hazır Canlı ASCII Sahneler (`--scene`):** Video dosyası olmadan sonsuz döngüde çalışan **23 dahili sahne** + **`random` (sürpriz mod)** — her açılışta fiziksel/matematiksel sınırlar içinde yeni bir varyasyon üretir:
   - `sakura` (Cyber-Zen Japon bahçesi: rüzgarda sallanan fraktal sakura ağacı, Torii kapısı, taş fener, sisli dağlar, dolunay & göl yansıması)
+  - `aurora` (Nimitz 3D ışın-düzlem perspektifli Kuzey Işıkları, karlı dağ silüeti & buzul gölü)
+  - `saturn` (3D ışıklandırmalı Satürn, Cassini boşluklu eğimli halkalar & gezegen gölgesi)
+  - `wolf` (Dev dolunay önünde uçurumda uluyan kurt silüeti & düşen kar)
+  - `samurai` (Kızıl güneş önünde dalgalanan pelerinli Ronin samuray silüeti & kıvılcımlar)
   - `koi` (Japon Koi havuzu: kıvrılarak yüzen Koi balıkları, nilüfer yaprakları, lotus çiçekleri & su halkaları)
   - `jellyfish` (Biyolüminesan derin deniz denizanası sürüsü & dalgalanan dokunaçlar)
-  - `aurora` (Kuzey ışıkları: karlı dağlar, çam ormanı silüeti & buzul gölü yansıması)
   - `fractal` (Mandelbrot sınırında dönerek şekil değiştiren canlı Julia kümesi fraktalı)
   - `blackhole` (Gargantua tarzı dönen kara delik, foton halkası & göreli Doppler ışıması)
   - `synthwave` (80'ler retro neon güneş, dağlar & akan 3D ızgara)
@@ -57,7 +60,7 @@ winget install -e --id Git.Git; $env:Path = [System.Environment]::GetEnvironment
 ### 1. İnteraktif Başlatıcı (`baslat.bat`) — En Pratik Yol
 Klasördeki **`baslat.bat`** dosyasına çift tıkladığınızda terminalde seçim menüsü açılır:
 - `[1]` Vereceğiniz videoyu canlı duvar kağıdı yapma (sürükle-bırak + tema/boyut seçimi)
-- `[2]` Kendin üret — 20 hazır canlı sahne (`sakura`, `koi`, `jellyfish`, `aurora`, `fractal`, `blackhole`, `galaxy`, `city` vb.), `random` sürpriz mod veya kendi `.py` dosyan
+- `[2]` Kendin üret — 23 hazır canlı sahne (`sakura`, `aurora`, `saturn`, `wolf`, `samurai`, `koi`, `jellyfish`, `fractal`, `blackhole`, `galaxy`, `city` vb.), `random` sürpriz mod veya kendi `.py` dosyan
 - `[3]` Video veya sahneyi ASCII `.mp4` / `.gif` olarak kaydetme
 - `[4]` Görsel Studio kontrol paneli (`--gui`)
 - `[5]` Örnek kedili video (`deneme.mp4`) ile hızlı test
@@ -108,7 +111,7 @@ Ardından doğrudan çalıştırın veya MP4/GIF olarak kaydedin:
 | `video.mp4` | — | Doğrudan oynatılacak video dosyası |
 | `--pick` | Kapalı | Sürükle-bırak ile video yolu ister |
 | `--gui` | Argümansız varsayılan | Görsel Studio kontrol panelini açar |
-| `--scene <ad\|dosya.py>` | — | Dahili sahne (`sakura`, `koi`, `jellyfish`, `aurora`, `fractal`, `blackhole`, `synthwave`, `galaxy`, `ocean`, `lightning`, `attractor`, `life`, `dna`, `tunnel`, `city`, `matrix`, `plasma`, `fire`, `rain`, `starfield`, `random`) veya `.py` dosyası |
+| `--scene <ad\|dosya.py>` | — | Dahili sahne (`sakura`, `aurora`, `saturn`, `wolf`, `samurai`, `koi`, `jellyfish`, `fractal`, `blackhole`, `synthwave`, `galaxy`, `ocean`, `lightning`, `attractor`, `life`, `dna`, `tunnel`, `city`, `matrix`, `plasma`, `fire`, `rain`, `starfield`, `random`) veya `.py` dosyası |
 | `--theme <tema>` | `original` | `original`, `matrix`, `cyberpunk`, `amber`, `ice`, `fire`, `mono` |
 | `--charset <set>` | `full` | `full`, `matrix`, `blocks`, `minimal` |
 | `--window` | Kapalı | Duvar kağıdı yerine normal pencerede açar |

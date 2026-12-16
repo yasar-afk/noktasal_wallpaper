@@ -204,14 +204,15 @@ CHARSETS = {
 
 
 def apply_color_pipeline(arr, lum, theme="original"):
-    """Enhance saturation/lift or apply a color theme, returning uint8 BGR (rows, cols, 3)."""
+    """Enhance saturation and lift shadows without washing pure hues into white."""
     if theme == "original":
         col = arr.copy()
-        mx = col.max(-1, keepdims=True)
-        mn = col.min(-1, keepdims=True)
-        col = np.clip(col + (mx - mn) * 0.5, 0, 1)
-        col = np.clip(col ** 0.70, 0, 1)
-        col = np.clip(col * (0.85 + 0.50 * lum.max(keepdims=True)), 0, 1)
+        gray = col.mean(axis=-1, keepdims=True)
+        col = np.clip(gray + (col - gray) * 1.30, 0.0, 1.0)
+        # Hue-preserving luminance lift (avoids turning vivid red/green into white)
+        safe_lum = np.maximum(lum, 1e-4)
+        lift = (np.clip(lum, 0.0, 1.0) ** 0.72) / safe_lum
+        col = np.clip(col * lift[..., None] * 1.06, 0.0, 1.0)
         return (col[..., ::-1] * 255.0).astype(np.uint8)
 
     v = np.clip(lum ** 0.72, 0.0, 1.0)[..., None]

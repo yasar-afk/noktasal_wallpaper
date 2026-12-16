@@ -5,11 +5,11 @@
 1) EN KOLAY BASLATMA (baslat.bat)
 ------------------------------------------------------------
 Klasordeki baslat.bat dosyasina cift tikla; terminalde acilan
-menuden video donusturme, kendin uretme (sakura, koi, jellyfish,
-aurora, fractal, blackhole, synthwave, galaxy, ocean, lightning,
-attractor, life, dna, tunnel, city, matrix, plasma, fire, rain,
-starfield, random veya ozel .py), MP4/GIF kaydetme veya Studio GUI
-seceneklerinden birini sec.
+menuden video donusturme, kendin uretme (sakura, aurora, saturn,
+wolf, samurai, koi, jellyfish, fractal, blackhole, synthwave,
+galaxy, ocean, lightning, attractor, life, dna, tunnel, city,
+matrix, plasma, fire, rain, starfield, random veya ozel .py),
+MP4/GIF kaydetme veya Studio GUI seceneklerinden birini sec.
 
 Alternatif olarak dogrudan arayuzu acmak icin:
   cd C:\Users\Lapidusamara\Desktop\github
