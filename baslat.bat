@@ -166,8 +166,7 @@ echo   [3] Orta Kalite / Dengeli                (scale 1.25)
 echo   [4] Hizli / Buyuk Nokta                  (scale 1.5)
 set "KSEC="
 set /p "KSEC=Kalite [2]: "
-if errorlevel 1 goto SCENE_MODE
-set "KSEC=%KSEC: =%"
+if defined KSEC set "KSEC=%KSEC: =%"
 set "OLCEK=1.0"
 if "%KSEC%"=="1" set "OLCEK=0.75"
 if "%KSEC%"=="3" set "OLCEK=1.25"
@@ -178,13 +177,12 @@ echo   [1] Masaustu Duvar Kagidi (varsayilan)
 echo   [2] Normal Pencerede Onizle (ESC ile cik)
 set "MSEC="
 set /p "MSEC=Secim [1]: "
-if errorlevel 1 goto SCENE_MODE
-set "MSEC=%MSEC: =%"
+if defined MSEC set "MSEC=%MSEC: =%"
 set "MOD_FLAG="
 if "%MSEC%"=="2" set "MOD_FLAG=--window"
 echo.
 echo [1/23] sakura'dan baslanarak tum sahneler 15'er sn orijinal renkte oynatiliyor...
-echo (Kalite olcegi: %OLCEK% | Tema: original | Cikmak icin Ctrl+C / Ctrl+Shift+Q / ESC)
+echo (Kalite olcegi: %OLCEK% - Tema: original - Cikmak icin Ctrl+C / Ctrl+Shift+Q / ESC)
 echo.
 %PY% ascii_wallpaper.py --scene all --theme original --scale %OLCEK% --seconds 15 %MOD_FLAG%
 echo.
