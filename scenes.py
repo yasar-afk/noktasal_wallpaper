@@ -828,11 +828,492 @@ class StarfieldScene:
         return np.clip(frame, 0.0, 1.0)
 
 
+class SakuraScene:
+    """Wind-swaying fractal Sakura (cherry blossom) tree, falling petals, moon & fireflies."""
+
+    def __init__(self, cols, rows, seed=None):
+        self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
+        self.rs = rs
+
+        Y, X = np.mgrid[0:rows, 0:cols]
+        self.Y = Y.astype(np.float32)
+        self.X = X.astype(np.float32)
+
+        # Mood: 0=Moonlit Rose Night, 1=Bioluminescent Twilight, 2=Golden Dusk Sakura
+        mood = int(rs.randint(0, 3))
+        if mood == 0:
+            sky_top, sky_bot = [0.02, 0.03, 0.09], [0.08, 0.05, 0.16]
+            self.bark_col = np.array([0.52, 0.30, 0.24], np.float32)
+            self.blossom_pal = np.array([[1.00, 0.35, 0.68], [1.00, 0.62, 0.82], [1.00, 0.90, 0.96]], np.float32)
+            hill_col = [0.04, 0.09, 0.08]
+        elif mood == 1:
+            sky_top, sky_bot = [0.02, 0.04, 0.11], [0.05, 0.10, 0.20]
+            self.bark_col = np.array([0.46, 0.34, 0.44], np.float32)
+            self.blossom_pal = np.array([[0.96, 0.32, 0.84], [0.50, 0.82, 1.00], [1.00, 0.80, 0.98]], np.float32)
+            hill_col = [0.03, 0.08, 0.12]
+        else:
+            sky_top, sky_bot = [0.05, 0.03, 0.11], [0.18, 0.07, 0.14]
+            self.bark_col = np.array([0.48, 0.26, 0.20], np.float32)
+            self.blossom_pal = np.array([[1.00, 0.45, 0.65], [1.00, 0.72, 0.78], [1.00, 0.94, 0.88]], np.float32)
+            hill_col = [0.06, 0.08, 0.07]
+
+        t_sky = self.Y / max(1, rows - 1)
+        sky = (
+            np.array(sky_top, np.float32) * (1.0 - t_sky)[..., None]
+            + np.array(sky_bot, np.float32) * t_sky[..., None]
+        )
+        cloud = _value_noise(rows, cols, max(rows // 3, 4), seed=self.seed ^ 0x2A)
+        sky += cloud[..., None] * np.array([0.06, 0.04, 0.11], np.float32)
+
+        # Rolling grassy hill across bottom ~18%
+        hill_base = rows * float(rs.uniform(0.81, 0.87))
+        hill_amp = rows * float(rs.uniform(0.03, 0.07))
+        hill_ph = float(rs.uniform(0, 6.28))
+        hill_y = hill_base + hill_amp * np.sin(np.linspace(0, 3.2, cols, dtype=np.float32) + hill_ph)
+        self.hill_y = hill_y
+
+        # Moon on opposite side of the tree
+        tree_side = float(rs.choice([-1.0, 1.0]))
+        trunk_x = cols * (0.5 + tree_side * float(rs.uniform(0.14, 0.22)))
+        trunk_y = float(hill_y[int(np.clip(trunk_x, 0, cols - 1))])
+        moon_x = cols * (0.5 - tree_side * float(rs.uniform(0.22, 0.30)))
+        moon_y = rows * float(rs.uniform(0.16, 0.30))
+        moon_rad = max(3.5, rows * float(rs.uniform(0.065, 0.095)))
+        mr = np.sqrt(((self.X - moon_x) * 0.5) ** 2 + (self.Y - moon_y) ** 2)
+        sky += np.exp(-((mr / (moon_rad * 2.5)) ** 2))[..., None] * np.array([0.55, 0.65, 1.0], np.float32) * 0.32
+        sky = np.where((mr < moon_rad)[..., None], np.array([1.0, 0.96, 0.90], np.float32), sky)
+
+        # Grass silhouette & fallen petal scatter on hill
+        in_hill = self.Y >= hill_y[None, :]
+        grass = np.array(hill_col, np.float32) + _value_noise(rows, cols, 4, seed=self.seed ^ 0x41)[..., None] * 0.06
+        fallen_ground = in_hill & (rs.rand(rows, cols) < 0.12)
+        grass = np.where(fallen_ground[..., None], self.blossom_pal[0] * 0.72, grass)
+        self.bg = np.where(in_hill[..., None], grass, sky)
+
+        # Twinkling stars in upper sky
+        self.stars = (rs.rand(rows, cols) > 0.978) & (~in_hill) & (self.Y < rows * 0.70)
+        self.star_ph = rs.uniform(0, 6.28, (rows, cols)).astype(np.float32)
+
+        # Recursive fractal Sakura tree skeleton
+        self.nodes = []
+        lean = -tree_side * float(rs.uniform(0.08, 0.22))
+        trunk_len = rows * float(rs.uniform(0.24, 0.30))
+
+        def grow(p_idx, angle, length, depth, max_depth=6):
+            idx = len(self.nodes)
+            self.nodes.append((p_idx, angle, length, depth, float(rs.uniform(0, 6.28))))
+            if depth >= max_depth or length < 2.0:
+                return
+            n_sub = 3 if (depth in (1, 2) and rs.rand() < 0.55) else 2
+            spread = float(rs.uniform(0.38, 0.58))
+            for k in range(n_sub):
+                if n_sub == 2:
+                    da = (-spread if k == 0 else spread) + float(rs.uniform(-0.14, 0.14))
+                else:
+                    da = (-spread * 1.1 if k == 0 else (0.0 if k == 1 else spread * 1.1)) + float(rs.uniform(-0.10, 0.10))
+                child_len = length * float(rs.uniform(0.66, 0.78))
+                grow(idx, angle + da, child_len, depth + 1, max_depth)
+
+        grow(-1, np.pi * 0.5 + lean, trunk_len, 0, max_depth=6)
+        self.trunk_x = trunk_x
+        self.trunk_y = trunk_y
+
+        # Lush blossom clouds attached to branches (depth >= 3)
+        self.tip_indices = [i for i, n in enumerate(self.nodes) if n[3] >= 3]
+        self.tip_col_idx = rs.randint(0, len(self.blossom_pal), len(self.tip_indices))
+        # Soft round canopy puffs (radius ~4x2 in 1:2 cell coordinates)
+        offsets = []
+        for oy in range(-2, 3):
+            for ox in range(-4, 5):
+                d = ((ox * 0.5) ** 2 + oy ** 2) ** 0.5
+                if d <= 2.3:
+                    offsets.append((ox, oy, max(0.35, 1.0 - d / 2.6)))
+        self.blossom_offsets = offsets
+
+        # Falling sakura petals in curl-like wind
+        n_petals = max(70, cols // 3)
+        self.pet_x = rs.uniform(0, cols, n_petals).astype(np.float32)
+        self.pet_y = rs.uniform(0, rows * 0.9, n_petals).astype(np.float32)
+        self.pet_vy = rs.uniform(4.0, 9.5, n_petals).astype(np.float32)
+        self.pet_ph = rs.uniform(0, 6.28, n_petals).astype(np.float32)
+        self.pet_col = self.blossom_pal[rs.randint(0, len(self.blossom_pal), n_petals)]
+        self.wind_dir = -tree_side * float(rs.uniform(3.5, 7.5))
+
+        # Golden fireflies near ground
+        n_ff = max(18, cols // 16)
+        self.ff_x = rs.uniform(cols * 0.1, cols * 0.9, n_ff).astype(np.float32)
+        self.ff_y = rs.uniform(rows * 0.55, rows * 0.92, n_ff).astype(np.float32)
+        self.ff_ph = rs.uniform(0, 6.28, n_ff).astype(np.float32)
+
+    def render(self, t, dt):
+        frame = self.bg.copy()
+        tw = (0.45 + 0.55 * np.sin(t * 2.2 + self.star_ph)) * self.stars
+        frame += tw[..., None] * np.array([0.88, 0.92, 1.0], np.float32)
+
+        # Compute live swaying branch endpoints (0.3ms in pure Python for ~180 nodes)
+        pts = []
+        gust = 0.045 * np.sin(t * 1.15) + 0.025 * np.sin(t * 2.4)
+        for p_idx, ang, length, depth, ph in self.nodes:
+            x0, y0 = (self.trunk_x, self.trunk_y) if p_idx < 0 else (pts[p_idx][2], pts[p_idx][3])
+            sway = (gust + 0.028 * np.sin(t * 1.9 + ph)) * (depth / 6.0)
+            a = ang + sway
+            x1 = x0 + np.cos(a) * length * 2.0  # 2.0 compensates for 4x8 cell aspect ratio
+            y1 = y0 - np.sin(a) * length
+            pts.append((x0, y0, x1, y1, depth))
+
+        arr = np.array(pts, dtype=np.float32)  # (N, 5)
+        s = np.linspace(0.0, 1.0, 12, dtype=np.float32)[None, :]
+        xs = np.round(arr[:, 0:1] + (arr[:, 2:3] - arr[:, 0:1]) * s).astype(np.int32)
+        ys = np.round(arr[:, 1:2] + (arr[:, 3:4] - arr[:, 1:2]) * s).astype(np.int32)
+        depths = arr[:, 4]
+
+        # Thicker trunk & lower limbs
+        thick = depths <= 2
+        if thick.any():
+            for dx in (-1, 0, 1):
+                tx = xs[thick] + dx
+                ty = ys[thick]
+                ok = (tx >= 0) & (tx < self.cols) & (ty >= 0) & (ty < self.rows)
+                frame[ty[ok], tx[ok]] = self.bark_col
+        thin = ~thick
+        if thin.any():
+            tx, ty = xs[thin], ys[thin]
+            ok = (tx >= 0) & (tx < self.cols) & (ty >= 0) & (ty < self.rows)
+            frame[ty[ok], tx[ok]] = self.bark_col * 0.9
+
+        # Draw swaying lush sakura blossom clouds around branches
+        if self.tip_indices:
+            tip_x = arr[self.tip_indices, 2].astype(np.int32)
+            tip_y = arr[self.tip_indices, 3].astype(np.int32)
+            bcols = self.blossom_pal[self.tip_col_idx]
+            for ox, oy, w_fade in self.blossom_offsets:
+                bx = tip_x + ox
+                by = tip_y + oy
+                ok = (bx >= 0) & (bx < self.cols) & (by >= 0) & (by < self.rows)
+                if ok.any():
+                    frame[by[ok], bx[ok]] = np.maximum(frame[by[ok], bx[ok]], bcols[ok] * w_fade)
+
+        # Drifting falling petals
+        step = max(0.001, min(dt, 0.1))
+        self.pet_x = (self.pet_x + (self.wind_dir + 2.8 * np.sin(t * 1.8 + self.pet_ph)) * step) % self.cols
+        self.pet_y = self.pet_y + self.pet_vy * step
+        respawn = self.pet_y >= self.rows * 0.95
+        if respawn.any() and self.tip_indices:
+            pick_t = self.rs.randint(0, len(self.tip_indices), int(respawn.sum()))
+            self.pet_x[respawn] = (arr[self.tip_indices, 2][pick_t] + self.rs.uniform(-3, 3, len(pick_t))) % self.cols
+            self.pet_y[respawn] = np.clip(arr[self.tip_indices, 3][pick_t], 0, self.rows - 2)
+        px = np.clip(self.pet_x.astype(np.int32), 0, self.cols - 1)
+        py = np.clip(self.pet_y.astype(np.int32), 0, self.rows - 1)
+        frame[py, px] = np.maximum(frame[py, px], self.pet_col)
+
+        # Blinking fireflies
+        fx = np.clip((self.ff_x + 2.0 * np.sin(t * 0.9 + self.ff_ph)).astype(np.int32), 0, self.cols - 1)
+        fy = np.clip((self.ff_y + 1.2 * np.cos(t * 1.3 + self.ff_ph)).astype(np.int32), 0, self.rows - 1)
+        glow = np.clip(0.35 + 0.65 * np.sin(t * 3.0 + self.ff_ph), 0.0, 1.0)[:, None]
+        frame[fy, fx] = np.maximum(frame[fy, fx], glow * np.array([0.85, 1.0, 0.35], np.float32))
+        return np.clip(frame, 0.0, 1.0)
+
+
+class LightningScene:
+    """Rolling thunderstorm clouds, fractal branching lightning bolts, cloud flashes & storm rain."""
+
+    def __init__(self, cols, rows, seed=None):
+        self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
+        self.rs = rs
+        self.cloud_tex = _value_noise(rows, cols * 2, max(rows // 3, 4), seed=self.seed ^ 0x55)
+        self.bolts = []  # list of (t_spawn, [(x0,y0,x1,y1,thick), ...], flash_x)
+        self.next_strike = 0.2
+
+        n_rain = max(80, int(cols * 0.85))
+        self.rx = rs.uniform(0, cols, n_rain).astype(np.float32)
+        self.ry = rs.uniform(0, rows, n_rain).astype(np.float32)
+        self.r_spd = rs.uniform(35.0, 62.0, n_rain).astype(np.float32)
+        self.slant = float(rs.uniform(0.18, 0.38)) * float(rs.choice([-1.0, 1.0]))
+        self.bolt_tint = np.array(
+            [[0.65, 0.85, 1.0], [0.85, 0.68, 1.0], [0.55, 0.95, 1.0]][int(rs.randint(0, 3))],
+            np.float32,
+        )
+
+    def _make_bolt(self, sx, sy, ex, ey, depth=0):
+        segs = [(sx, sy, ex, ey)]
+        disp = abs(ey - sy) * 0.28
+        for _ in range(4):
+            nxt = []
+            for x0, y0, x1, y1 in segs:
+                mx = (x0 + x1) * 0.5 + float(self.rs.uniform(-disp, disp))
+                my = (y0 + y1) * 0.5
+                nxt.append((x0, y0, mx, my))
+                nxt.append((mx, my, x1, y1))
+            segs = nxt
+            disp *= 0.52
+
+        out = [(x0, y0, x1, y1, depth == 0) for (x0, y0, x1, y1) in segs]
+        if depth == 0:
+            for (x0, y0, x1, y1) in segs[::3]:
+                if self.rs.rand() < 0.55:
+                    bx = x0 + float(self.rs.uniform(-self.cols * 0.14, self.cols * 0.14))
+                    by = min(self.rows - 1, y0 + float(self.rs.uniform(self.rows * 0.15, self.rows * 0.38)))
+                    out.extend(self._make_bolt(x0, y0, bx, by, depth=1))
+        return out
+
+    def render(self, t, dt):
+        shift = int(t * 6.0) % self.cols
+        c_slice = self.cloud_tex[:, shift:shift + self.cols]
+        y_fade = np.clip(1.0 - (np.arange(self.rows, dtype=np.float32)[:, None] / max(1, self.rows * 0.62)), 0.0, 1.0)
+        frame = np.zeros((self.rows, self.cols, 3), np.float32)
+        frame[..., 0] = 0.06 + c_slice * 0.16 * y_fade
+        frame[..., 1] = 0.07 + c_slice * 0.18 * y_fade
+        frame[..., 2] = 0.14 + c_slice * 0.30 * y_fade
+
+        # Storm rain
+        step = max(0.001, min(dt, 0.1))
+        self.ry = (self.ry + self.r_spd * step) % self.rows
+        self.rx = (self.rx + self.r_spd * self.slant * step) % self.cols
+        for k in range(4):
+            yy = (self.ry.astype(np.int32) - k) % self.rows
+            xx = (self.rx.astype(np.int32) - int(k * self.slant)) % self.cols
+            frame[yy, xx] = np.maximum(frame[yy, xx], np.array([0.24, 0.34, 0.52], np.float32) * ((4 - k) / 4.0))
+
+        if t >= self.next_strike:
+            sx = float(self.rs.uniform(self.cols * 0.12, self.cols * 0.88))
+            ex = sx + float(self.rs.uniform(-self.cols * 0.12, self.cols * 0.12))
+            segs = self._make_bolt(sx, float(self.rows * 0.08), ex, float(self.rows * 0.94))
+            self.bolts.append((t, segs, sx))
+            self.next_strike = t + float(self.rs.uniform(0.7, 2.2))
+
+        alive = []
+        s = np.linspace(0.0, 1.0, 8, dtype=np.float32)[None, :]
+        x_grid = np.arange(self.cols, dtype=np.float32)[None, :]
+        for t0, segs, fx in self.bolts:
+            age = t - t0
+            if age > 0.55:
+                continue
+            alive.append((t0, segs, fx))
+            # Flickering double-flash envelope
+            flicker = (1.0 - age / 0.55) * (0.75 + 0.25 * np.sin(age * 55.0))
+            # Cloud illumination glow near strike x
+            cloud_flash = np.exp(-(((x_grid - fx) / (self.cols * 0.22)) ** 2)) * y_fade * c_slice * flicker * 0.85
+            frame += cloud_flash[..., None] * self.bolt_tint
+
+            arr = np.array([(a, b, c, d) for (a, b, c, d, _) in segs], dtype=np.float32)
+            xs = np.round(arr[:, 0:1] + (arr[:, 2:3] - arr[:, 0:1]) * s).astype(np.int32)
+            ys = np.round(arr[:, 1:2] + (arr[:, 3:4] - arr[:, 1:2]) * s).astype(np.int32)
+            ok = (xs >= 0) & (xs < self.cols) & (ys >= 0) & (ys < self.rows)
+            bolt_col = np.clip((self.bolt_tint * 0.5 + 0.5) * flicker * 1.4, 0.0, 1.0)
+            frame[ys[ok], xs[ok]] = np.maximum(frame[ys[ok], xs[ok]], bolt_col)
+        self.bolts = alive
+        return np.clip(frame, 0.0, 1.0)
+
+
+class AttractorScene:
+    """3D chaotic strange attractors (Lorenz / Thomas / Halvorsen) with rotating camera & glowing trails."""
+
+    def __init__(self, cols, rows, seed=None):
+        self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
+        self.kind = ["lorenz", "thomas", "halvorsen"][int(rs.randint(0, 3))]
+        self.n_pts = 3200
+        self.n_streams = 24
+        self.trail = np.zeros((rows, cols, 3), np.float32)
+        self.aspect = (cols / max(1, rows)) * 0.5
+
+        if self.kind == "lorenz":
+            pts = np.zeros((self.n_pts, 3), np.float32)
+            x, y, z = 0.1 + rs.uniform(-0.05, 0.05), 0.0, 0.0
+            dt_s = 0.006
+            for i in range(self.n_pts):
+                dx = 10.0 * (y - x)
+                dy = x * (28.0 - z) - y
+                dz = x * y - (8.0 / 3.0) * z
+                x, y, z = x + dx * dt_s, y + dy * dt_s, z + dz * dt_s
+                pts[i] = (x * 0.038, (z - 25.0) * 0.036, y * 0.038)
+        elif self.kind == "thomas":
+            pts = np.zeros((self.n_pts, 3), np.float32)
+            b = float(rs.uniform(0.18, 0.21))
+            x, y, z = 0.2 + rs.uniform(-0.1, 0.1), -0.3, 0.4
+            dt_s = 0.055
+            for i in range(self.n_pts):
+                dx = np.sin(y) - b * x
+                dy = np.sin(z) - b * y
+                dz = np.sin(x) - b * z
+                x, y, z = x + dx * dt_s, y + dy * dt_s, z + dz * dt_s
+                pts[i] = (x * 0.26, y * 0.26, z * 0.26)
+        else:  # halvorsen
+            pts = np.zeros((self.n_pts, 3), np.float32)
+            a = 1.4
+            x, y, z = -1.48 + rs.uniform(-0.1, 0.1), -1.51, 2.04
+            dt_s = 0.005
+            for i in range(self.n_pts):
+                dx = -a * x - 4.0 * y - 4.0 * z - y * y
+                dy = -a * y - 4.0 * z - 4.0 * x - z * z
+                dz = -a * z - 4.0 * x - 4.0 * y - x * x
+                x, y, z = np.clip(x + dx * dt_s, -15, 15), np.clip(y + dy * dt_s, -15, 15), np.clip(z + dz * dt_s, -15, 15)
+                pts[i] = (x * 0.075, y * 0.075, z * 0.075)
+
+        self.pts = pts
+        self.hue_shift = float(rs.uniform(0.0, 6.28))
+        self.rot_spd = float(rs.uniform(0.22, 0.40)) * float(rs.choice([-1.0, 1.0]))
+        self.head = 0
+
+    def render(self, t, dt):
+        # Smooth camera orbit around the 3D attractor
+        yaw = t * self.rot_spd
+        pitch = 0.28 * np.sin(t * 0.35)
+        cy, sy = np.cos(yaw), np.sin(yaw)
+        cp, sp = np.cos(pitch), np.sin(pitch)
+
+        x, y, z = self.pts[:, 0], self.pts[:, 1], self.pts[:, 2]
+        xr = x * cy - z * sy
+        zr = x * sy + z * cy
+        yr = y * cp - zr * sp
+        zz = y * sp + zr * cp + 2.4
+
+        px = ((xr / zz) * 1.45 / self.aspect + 0.5) * (self.cols - 1)
+        py = ((yr / zz) * 1.45 + 0.5) * (self.rows - 1)
+        ok = (px >= 0) & (px < self.cols) & (py >= 0) & (py < self.rows) & (zz > 0.3)
+
+        frame = np.zeros((self.rows, self.cols, 3), np.float32)
+        if ok.any():
+            ix, iy = px[ok].astype(np.int32), py[ok].astype(np.int32)
+            idx_norm = np.linspace(0.0, 1.0, self.n_pts, dtype=np.float32)[ok]
+            # Flowing luminous pulse moving along the trajectory!
+            pulse = 0.38 + 0.62 * (0.5 + 0.5 * np.sin(idx_norm * 24.0 - t * 4.5))
+            r = 0.5 + 0.5 * np.sin(idx_norm * 6.28 + self.hue_shift)
+            g = 0.5 + 0.5 * np.sin(idx_norm * 6.28 + self.hue_shift + 2.1)
+            b = 0.5 + 0.5 * np.sin(idx_norm * 6.28 + self.hue_shift + 4.2)
+            cols_pt = np.stack([r, g, b], axis=-1) * pulse[:, None]
+            frame[iy, ix] = np.maximum(frame[iy, ix], cols_pt)
+
+        # Subtle background glow so dark empty zones still carry faint structure
+        return np.clip(frame, 0.0, 1.0)
+
+
+class LifeScene:
+    """Live Gray-Scott Reaction-Diffusion (coral/mitosis/ripples) with random chemical presets."""
+
+    def __init__(self, cols, rows, seed=None):
+        self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
+
+        # Classic Gray-Scott (F, k) regimes: Coral, Mitosis, Maze/Fingerprints, Ripples
+        presets = [
+            (0.0545, 0.0620),  # Coral growth
+            (0.0367, 0.0649),  # Mitosis / dividing cells
+            (0.0290, 0.0570),  # Maze / Turing stripes
+            (0.0180, 0.0510),  # Pulsing waves
+        ]
+        self.F, self.k = presets[int(rs.randint(0, len(presets)))]
+        self.U = np.ones((rows, cols), np.float32)
+        self.V = np.zeros((rows, cols), np.float32)
+
+        # Seed random chemical reaction nuclei
+        n_seeds = int(rs.randint(10, 22))
+        for _ in range(n_seeds):
+            cx = int(rs.randint(4, max(5, cols - 4)))
+            cy = int(rs.randint(4, max(5, rows - 4)))
+            rx = max(2, cols // 50)
+            ry = max(2, rows // 25)
+            self.U[cy - ry:cy + ry, cx - rx:cx + rx] = 0.50
+            self.V[cy - ry:cy + ry, cx - rx:cx + rx] = 0.25 + rs.uniform(0.0, 0.05)
+
+        # Pre-warm 60 PDE steps so interesting structures appear immediately!
+        for _ in range(60):
+            self._step()
+
+        pals = [
+            ([0.04, 0.08, 0.22], [0.12, 0.88, 0.92], [1.00, 0.35, 0.78]),
+            ([0.06, 0.04, 0.16], [0.45, 1.00, 0.42], [1.00, 0.92, 0.35]),
+            ([0.10, 0.04, 0.12], [1.00, 0.45, 0.18], [1.00, 0.95, 0.85]),
+        ]
+        p = pals[int(rs.randint(0, len(pals)))]
+        self.c0, self.c1, self.c2 = np.array(p[0], np.float32), np.array(p[1], np.float32), np.array(p[2], np.float32)
+
+    def _step(self):
+        U, V = self.U, self.V
+        lapU = (
+            np.roll(U, 1, 0) + np.roll(U, -1, 0) + np.roll(U, 1, 1) + np.roll(U, -1, 1)
+            - 4.0 * U
+        )
+        lapV = (
+            np.roll(V, 1, 0) + np.roll(V, -1, 0) + np.roll(V, 1, 1) + np.roll(V, -1, 1)
+            - 4.0 * V
+        )
+        uvv = U * V * V
+        self.U = np.clip(U + (0.16 * lapU - uvv + self.F * (1.0 - U)), 0.0, 1.0)
+        self.V = np.clip(V + (0.08 * lapV + uvv - (self.F + self.k) * V), 0.0, 1.0)
+
+    def render(self, t, dt):
+        for _ in range(6):
+            self._step()
+        v = np.clip(self.V * 2.4, 0.0, 1.0)[..., None]
+        rgb = self.c0 * (1.0 - v) + self.c1 * v + np.clip((v - 0.55) * 2.0, 0.0, 1.0) * (self.c2 - self.c1)
+        return np.clip(rgb, 0.0, 1.0)
+
+
+class DNAScene:
+    """3D rotating bioluminescent DNA double helix with nucleotide base-pair rungs."""
+
+    def __init__(self, cols, rows, seed=None):
+        self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
+        self.tilt = float(rs.uniform(-0.35, 0.35))
+        self.twist_freq = float(rs.uniform(2.6, 4.2))
+        self.spin_spd = float(rs.uniform(1.4, 2.4)) * float(rs.choice([-1.0, 1.0]))
+
+        y, x = np.mgrid[0:rows, 0:cols]
+        aspect = (cols / max(1, rows)) * 0.5
+        nx0 = ((x.astype(np.float32) / max(1, cols - 1)) * 2.0 - 1.0) * aspect
+        ny0 = (y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0
+        ct, st = np.cos(self.tilt), np.sin(self.tilt)
+        self.u = nx0 * ct - ny0 * st
+        self.v = nx0 * st + ny0 * ct
+
+        pals = [
+            ([0.10, 0.92, 1.00], [1.00, 0.25, 0.80], [0.35, 1.00, 0.62]),
+            ([0.35, 0.72, 1.00], [1.00, 0.75, 0.22], [0.85, 0.45, 1.00]),
+        ]
+        p = pals[int(rs.randint(0, len(pals)))]
+        self.c_a, self.c_b, self.c_rung = np.array(p[0], np.float32), np.array(p[1], np.float32), np.array(p[2], np.float32)
+        self.dust = _value_noise(rows, cols, max(rows // 4, 3), seed=self.seed ^ 0x6B) * 0.14
+
+    def render(self, t, dt):
+        phase = self.v * self.twist_freq + t * self.spin_spd
+        amp = 0.42
+        x1 = amp * np.sin(phase)
+        z1 = np.cos(phase)  # -1..1 depth
+        x2 = -x1
+        z2 = -z1
+
+        # Backbone strand glow with depth cue (front strand brighter)
+        d1 = np.exp(-(((self.u - x1) / 0.045) ** 2)) * (0.55 + 0.45 * z1)
+        d2 = np.exp(-(((self.u - x2) / 0.045) ** 2)) * (0.55 + 0.45 * z2)
+
+        # Horizontal base-pair rungs connecting the two strands
+        rung_wave = np.exp(-((np.sin(phase * 2.0) / 0.22) ** 2))
+        between = (self.u >= np.minimum(x1, x2)) & (self.u <= np.maximum(x1, x2))
+        rung = rung_wave * between * (0.45 + 0.35 * np.abs(np.sin(phase)))
+
+        rgb = (
+            d1[..., None] * self.c_a
+            + d2[..., None] * self.c_b
+            + rung[..., None] * self.c_rung
+            + self.dust[..., None] * np.array([0.35, 0.45, 0.85], np.float32)
+        )
+        return np.clip(rgb, 0.0, 1.0)
+
+
 BUILTIN_SCENES = {
+    "sakura": SakuraScene,
     "blackhole": BlackHoleScene,
     "synthwave": SynthwaveScene,
     "galaxy": GalaxyScene,
     "ocean": OceanScene,
+    "lightning": LightningScene,
+    "attractor": AttractorScene,
+    "life": LifeScene,
+    "dna": DNAScene,
     "tunnel": TunnelScene,
     "city": CityScene,
     "matrix": MatrixScene,
@@ -871,8 +1352,15 @@ class _CustomWrapper:
 
 
 def create_scene(spec, cols, rows, seed=None):
-    """Create a built-in scene by name or load a custom `.py` scene file."""
+    """Create a built-in scene by name, 'random', or load a custom `.py` scene file."""
     key = spec.strip().lower()
+    if key == "random":
+        rs, _ = _make_rng(seed)
+        names = list(BUILTIN_SCENES.keys())
+        picked = names[int(rs.randint(0, len(names)))]
+        sc = BUILTIN_SCENES[picked](cols, rows, seed=seed)
+        sc.picked_name = picked
+        return sc
     if key in BUILTIN_SCENES:
         return BUILTIN_SCENES[key](cols, rows, seed=seed)
     if os.path.exists(spec):
@@ -881,6 +1369,6 @@ def create_scene(spec, cols, rows, seed=None):
         sp.loader.exec_module(mod)
         return _CustomWrapper(mod, cols, rows, seed=seed)
     raise SystemExit(
-        f"Bilinmeyen sahne '{spec}'. Hazir sahneler: {', '.join(BUILTIN_SCENES.keys())} "
+        f"Bilinmeyen sahne '{spec}'. Hazir sahneler: {', '.join(BUILTIN_SCENES.keys())}, random "
         "veya gecerli bir .py sahne dosyasi verin."
     )

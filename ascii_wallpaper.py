@@ -589,8 +589,9 @@ def run_live(args):
     if args.scene:
         fps = args.fps or 24.0
         scene = create_scene(args.scene, cols, rows, seed=args.seed)
+        real_name = getattr(scene, "picked_name", args.scene)
         seed_info = f", seed={scene.seed}" if getattr(scene, "seed", None) is not None else ""
-        title_src = f"{args.scene}{seed_info}"
+        title_src = f"{real_name}{seed_info}"
     else:
         _, _, src_fps, _ = probe_video(args.input)
         fps = args.fps or src_fps
@@ -858,7 +859,7 @@ def run_gui():
     default_custom = os.path.abspath("custom_scene_ornek.py") if os.path.exists("custom_scene_ornek.py") else ""
 
     video_var = tk.StringVar(value=default_vid)
-    scene_var = tk.StringVar(value="matrix")
+    scene_var = tk.StringVar(value="sakura")
     custom_var = tk.StringVar(value=default_custom)
     theme_var = tk.StringVar(value="original")
     charset_var = tk.StringVar(value="full")
@@ -875,7 +876,7 @@ def run_gui():
     tk.Button(row_v, text="Sec...", bg="#2d3748", fg="#ffffff", relief="flat", command=lambda: video_var.set(filedialog.askopenfilename(filetypes=[("Video", "*.mp4;*.mkv;*.avi;*.mov;*.webm")]) or video_var.get())).pack(side="left", padx=(6, 0))
 
     ttk.Radiobutton(frm, text="Hazir Canli Sahne", variable=mode_var, value="scene").pack(anchor="w")
-    ttk.Combobox(frm, textvariable=scene_var, values=list(BUILTIN_SCENES.keys()), state="readonly").pack(fill="x", pady=(2, 8))
+    ttk.Combobox(frm, textvariable=scene_var, values=["random"] + list(BUILTIN_SCENES.keys()), state="readonly").pack(fill="x", pady=(2, 8))
 
     ttk.Radiobutton(frm, text="Kendi Python Sahnen (.py)", variable=mode_var, value="custom").pack(anchor="w")
     row_c = ttk.Frame(frm)

@@ -14,14 +14,20 @@ Videoları ve **kendi yazdığınız Python sahnelerini** gerçek zamanlı, renk
 ## v2.0 ile Gelen Yenilikler
 
 - **Windows 11 24H2 / 25H2+ DWM Katman Motoru:** `Progman` içine `WS_EX_LAYERED` + `UpdateLayeredWindow` ile doğrudan `SHELLDLL_DefView` (masaüstü simgeleri) altına ve sistem duvar kağıdının üstüne gömülür.
-- **Hazır Canlı ASCII Sahneler (`--scene`):** Video dosyası olmadan sonsuz döngüde çalışan 11 dahili sahne:
-  - `blackhole` (Gargantua tarzı dönen kara delik & kütleçekimsel merceklenme)
+- **Hazır Canlı ASCII Sahneler (`--scene`):** Video dosyası olmadan sonsuz döngüde çalışan **16 dahili sahne** + **`random` (sürpriz mod)** — her açılışta fiziksel/matematiksel sınırlar içinde yeni bir varyasyon üretir:
+  - `sakura` (Rüzgarda sallanan fraktal sakura ağacı, dökülen yapraklar, dolunay & ateşböcekleri)
+  - `blackhole` (Gargantua tarzı dönen kara delik, foton halkası & göreli Doppler ışıması)
   - `synthwave` (80'ler retro neon güneş, dağlar & akan 3D ızgara)
-  - `galaxy` (4 kollu dönen sarmal galaksi & bulutsu)
-  - `ocean` (ay ışıklı dalgalı okyanus & aurora gökyüzü)
+  - `galaxy` (Düz dönüş eğrili & yörüngeli 2–5 kollu sarmal galaksi)
+  - `ocean` (Ay ışıklı dalgalı okyanus & aurora gökyüzü)
+  - `lightning` (Fırtına bulutları, çatallanan fraktal şimşekler & yağmur)
+  - `attractor` (3D kaotik Lorenz / Thomas / Halvorsen garip çekici yörüngeleri)
+  - `life` (Canlı Gray-Scott reaksiyon-difüzyon: mercan, mitoz hücre bölünmesi & Turing dalgaları)
+  - `dna` (3D dönen biyolüminesan çift sarmal DNA)
   - `tunnel` (3D hiperuzay siber tüneli)
-  - `city` (ay ışıklı gökyüzü, neon çatılar, trafik, su yansıması & havai fişekli gece şehri)
+  - `city` (Her seferinde farklı binalar, ay fazı, neon çatılar, trafik, su yansıması & havai fişekler)
   - `matrix`, `plasma`, `fire`, `rain`, `starfield`
+  - `random` (Her başlatmada rastgele bir sahne + rastgele tohum seçer)
 - **Kendi Duvar Kağıdını Kodla (`custom_scene_ornek.py`):** 15-20 satırlık Python `render(t, cols, rows)` fonksiyonu ile kendi canlı duvar kağıdınızı üretin.
 - **Studio Kontrol Paneli (`--gui`):** Video/sahne seçme, tema/karakter seti ayarlama, canlı başlatma/durdurma ve MP4/GIF dışa aktarma arayüzü.
 - **Renk Temaları & Karakter Setleri:** `original`, `matrix`, `cyberpunk`, `amber`, `ice`, `fire`, `mono` temaları ve `full`, `matrix`, `blocks`, `minimal` karakter setleri.
@@ -47,7 +53,7 @@ winget install -e --id Git.Git; $env:Path = [System.Environment]::GetEnvironment
 ### 1. İnteraktif Başlatıcı (`baslat.bat`) — En Pratik Yol
 Klasördeki **`baslat.bat`** dosyasına çift tıkladığınızda terminalde seçim menüsü açılır:
 - `[1]` Vereceğiniz videoyu canlı duvar kağıdı yapma (sürükle-bırak + tema/boyut seçimi)
-- `[2]` Kendin üret — hazır canlı sahneler (`blackhole`, `synthwave`, `galaxy`, `ocean`, `tunnel`, `city`, `matrix`, `plasma`, `fire`, `rain`, `starfield`) veya kendi `.py` dosyan
+- `[2]` Kendin üret — 16 hazır canlı sahne (`sakura`, `blackhole`, `galaxy`, `lightning`, `attractor`, `life`, `dna`, `city` vb.), `random` sürpriz mod veya kendi `.py` dosyan
 - `[3]` Video veya sahneyi ASCII `.mp4` / `.gif` olarak kaydetme
 - `[4]` Görsel Studio kontrol paneli (`--gui`)
 - `[5]` Örnek kedili video (`deneme.mp4`) ile hızlı test
@@ -98,7 +104,7 @@ Ardından doğrudan çalıştırın veya MP4/GIF olarak kaydedin:
 | `video.mp4` | — | Doğrudan oynatılacak video dosyası |
 | `--pick` | Kapalı | Sürükle-bırak ile video yolu ister |
 | `--gui` | Argümansız varsayılan | Görsel Studio kontrol panelini açar |
-| `--scene <ad\|dosya.py>` | — | Dahili sahne (`blackhole`, `synthwave`, `galaxy`, `ocean`, `tunnel`, `city`, `matrix`, `plasma`, `fire`, `rain`, `starfield`) veya `.py` dosyası |
+| `--scene <ad\|dosya.py>` | — | Dahili sahne (`sakura`, `blackhole`, `synthwave`, `galaxy`, `ocean`, `lightning`, `attractor`, `life`, `dna`, `tunnel`, `city`, `matrix`, `plasma`, `fire`, `rain`, `starfield`, `random`) veya `.py` dosyası |
 | `--theme <tema>` | `original` | `original`, `matrix`, `cyberpunk`, `amber`, `ice`, `fire`, `mono` |
 | `--charset <set>` | `full` | `full`, `matrix`, `blocks`, `minimal` |
 | `--window` | Kapalı | Duvar kağıdı yerine normal pencerede açar |
