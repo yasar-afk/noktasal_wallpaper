@@ -500,7 +500,7 @@ def run_export(args):
         w, h = 1280, 720
         cols, rows = w // cw, h // ch
         canvas_w, canvas_h = cols * cw, rows * ch
-        scene = create_scene(args.scene, cols, rows)
+        scene = create_scene(args.scene, cols, rows, seed=args.seed)
         max_frames = max(1, int((args.seconds or 8.0) * fps))
         reader = None
     else:
@@ -588,8 +588,9 @@ def run_live(args):
     reader = None
     if args.scene:
         fps = args.fps or 24.0
-        scene = create_scene(args.scene, cols, rows)
-        title_src = args.scene
+        scene = create_scene(args.scene, cols, rows, seed=args.seed)
+        seed_info = f", seed={scene.seed}" if getattr(scene, "seed", None) is not None else ""
+        title_src = f"{args.scene}{seed_info}"
     else:
         _, _, src_fps, _ = probe_video(args.input)
         fps = args.fps or src_fps
@@ -654,7 +655,7 @@ def run_live(args):
             hwnd, z_after, 0, 0, win_w, win_h,
             win32con.SWP_NOACTIVATE | win32con.SWP_SHOWWINDOW,
         )
-        print(f"  Duvar kagidi aktif ({mode}, {cols}x{rows} hucre @ {fps:.1f} fps, tema={args.theme})")
+        print(f"  Duvar kagidi aktif ({mode}, {cols}x{rows} hucre @ {fps:.1f} fps, tema={args.theme}, kaynak={title_src})")
         print("  Durdurmak icin terminalde Ctrl+C veya Ctrl+Shift+Q basin.")
     else:
         hwnd = win32gui.CreateWindowEx(
@@ -930,6 +931,7 @@ def main():
     ap.add_argument("--fit", choices=["cover", "contain", "stretch"], default="cover", help="Ekrana sigdirma")
     ap.add_argument("--window", "--no-wallpaper", dest="window", action="store_true", help="Normal pencerede goster")
     ap.add_argument("--export", default=None, help="MP4 veya GIF olarak kaydet (orn. cikti.mp4)")
+    ap.add_argument("--seed", type=int, default=None, help="Sahne uretim tohumu (bos=her seferinde rastgele)")
     ap.add_argument("--gui", action="store_true", help="Gorsel kontrol panelini ac")
     ap.add_argument("--seconds", type=float, default=None, help="Belirtilen sure sonra cik")
     ap.add_argument("--version", action="version", version=f"noktasal_wallpaper {VERSION}")

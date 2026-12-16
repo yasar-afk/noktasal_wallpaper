@@ -105,6 +105,7 @@ Ardından doğrudan çalıştırın veya MP4/GIF olarak kaydedin:
 | `--scale 1.5` | `1.0` | Karakter boyutunu ölçekler (`1.0` = 4×8 px) |
 | `--fit cover\|contain\|stretch` | `cover` | Videoyu ekrana sığdırma modu |
 | `--fps 24` | Video FPS / `24` | Hedef kare hızını ayarlar |
+| `--seed 12345` | Rastgele | Belirli bir prosedürel sahne tohumunu tekrar üretir |
 | `--export cikti.mp4\|.gif` | — | Sahneyi veya videoyu ASCII MP4/GIF olarak kaydeder |
 
 **Durdurma Tuşları:**

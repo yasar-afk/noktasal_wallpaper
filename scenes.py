@@ -1,17 +1,24 @@
 #!/usr/bin/env python3
-"""scenes.py - Rich procedural animated RGB scenes for noktasal_wallpaper.
+"""scenes.py - Physics-grounded, procedurally randomized ASCII scenes.
 
-Every scene exposes `render(t, dt)` returning a (rows, cols, 3) float32 array in 0..1.
-Users can also pass any custom `.py` file defining `render(t, cols, rows)` or `Scene(cols, rows)`.
+Every scene accepts `seed=None` (fresh random seed each run) and exposes `render(t, dt)`
+returning a (rows, cols, 3) float32 RGB array in 0..1.
 """
 
 import importlib.util
 import os
+import time
 import numpy as np
 
 
+def _make_rng(seed=None):
+    if seed is None:
+        seed = int.from_bytes(os.urandom(4), "little") ^ int(time.time_ns() & 0xFFFFFFFF)
+    return np.random.RandomState(int(seed) & 0x7FFFFFFF), int(seed) & 0x7FFFFFFF
+
+
 def _value_noise(h, w, scale, seed, octaves=3):
-    rs = np.random.RandomState(seed)
+    rs = np.random.RandomState(int(seed) & 0x7FFFFFFF)
     out = np.zeros((h, w), np.float32)
     amp, total = 1.0, 0.0
     for o in range(octaves):
@@ -24,15 +31,22 @@ def _value_noise(h, w, scale, seed, octaves=3):
 
 
 class MatrixScene:
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
-        rs = np.random.RandomState(42)
-        self.speed = rs.uniform(10.0, 28.0, size=cols).astype(np.float32)
+        rs, self.seed = _make_rng(seed)
+        spd_mul = rs.uniform(0.85, 1.35)
+        self.speed = rs.uniform(10.0, 28.0, size=cols).astype(np.float32) * spd_mul
         self.offset = rs.uniform(0.0, rows * 2.0, size=cols).astype(np.float32)
-        self.length = rs.uniform(max(8, rows * 0.25), max(18, rows * 0.78), size=cols).astype(np.float32)
+        self.length = rs.uniform(max(8, rows * 0.22), max(18, rows * 0.80), size=cols).astype(np.float32)
         self.y = np.arange(rows, dtype=np.float32)[:, None]
         self.flicker = rs.rand(rows, cols).astype(np.float32)
-        self.bg_grid = _value_noise(rows, cols, max(rows // 4, 3), seed=19) * 0.10
+        self.bg_grid = _value_noise(rows, cols, max(rows // 4, 3), seed=self.seed ^ 0x1F) * 0.10
+        palettes = [
+            np.array([0.12, 1.00, 0.32], np.float32),  # Classic green
+            np.array([0.15, 0.95, 0.85], np.float32),  # Cyber cyan
+            np.array([0.65, 0.35, 1.00], np.float32),  # Ultraviolet
+        ]
+        self.tint = palettes[int(rs.randint(0, len(palettes)))]
 
     def render(self, t, dt):
         head = (self.offset + t * self.speed) % (self.rows + self.length)
@@ -42,120 +56,190 @@ class MatrixScene:
         shimmer = 0.78 + 0.22 * np.sin(t * 7.0 + self.flicker * 12.0)
         body = trail * shimmer
         is_head = (dist >= 0.0) & (dist < 1.35)
-        rgb = np.zeros((self.rows, self.cols, 3), np.float32)
-        rgb[..., 0] = np.where(is_head, 0.88, body * 0.12)
-        rgb[..., 1] = np.where(is_head, 1.00, np.maximum(body * 0.96, self.bg_grid))
-        rgb[..., 2] = np.where(is_head, 0.90, body * 0.30)
+        rgb = body[..., None] * self.tint + self.bg_grid[..., None] * (self.tint * 0.35)
+        rgb = np.where(is_head[..., None], np.array([0.92, 1.0, 0.94], np.float32), rgb)
         return np.clip(rgb, 0.0, 1.0)
 
 
 class BlackHoleScene:
-    """Interstellar-style spinning accretion disk + gravitational photon ring."""
+    """Relativistic Gargantua-style black hole: thin tilted Keplerian disk, Einstein photon ring & Doppler beaming."""
 
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
+
+        # Physical parameters randomized within realistic astronomical bounds
+        self.r_shadow = float(rs.uniform(0.15, 0.21))       # Black hole shadow radius (sleek, well-proportioned)
+        tilt_deg = float(rs.uniform(8.0, 16.0))             # Disk inclination from edge-on
+        roll_deg = float(rs.uniform(-16.0, 16.0))           # Sky orientation roll
+        self.spin_dir = float(rs.choice([-1.0, 1.0]))       # Prograde or retrograde spin
+        self.disk_outer = float(rs.uniform(0.95, 1.35))     # Wide outer accretion disk
+        self.cx_off = float(rs.uniform(-0.18, 0.18))
+        self.cy_off = float(rs.uniform(-0.08, 0.08))
+
         y, x = np.mgrid[0:rows, 0:cols]
-        # Correct for 1:2 ASCII cell aspect ratio (rows are twice as tall as cols)
         aspect = (cols / max(1, rows)) * 0.5
-        self.nx = ((x.astype(np.float32) / max(1, cols - 1)) * 2.0 - 1.0) * aspect
-        self.ny = (y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0
+        nx0 = ((x.astype(np.float32) / max(1, cols - 1)) * 2.0 - 1.0) * aspect - self.cx_off
+        ny0 = (y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0 - self.cy_off
+
+        # Apply sky roll angle
+        cr, sr = np.cos(np.radians(roll_deg)), np.sin(np.radians(roll_deg))
+        self.nx = nx0 * cr - ny0 * sr
+        self.ny = nx0 * sr + ny0 * cr
 
         self.r = np.sqrt(self.nx * self.nx + self.ny * self.ny)
         self.ang = np.arctan2(self.ny, self.nx)
 
-        # Tilted disk projection (gives dramatic 3D perspective + top/bottom lensed arcs)
-        disk_y = self.ny * 3.4
+        # Thin inclined equatorial accretion disk (true perspective foreshortening 1/sin(tilt))
+        sin_i = np.sin(np.radians(tilt_deg))
+        disk_y = self.ny / sin_i
         self.disk_r = np.sqrt(self.nx * self.nx + disk_y * disk_y)
         self.disk_ang = np.arctan2(disk_y, self.nx)
 
-        # Gravitational lensing warp around event horizon (radius ~0.26)
-        r_eh = 0.25
-        bend = np.exp(-((self.r - r_eh * 1.18) / 0.14) ** 2)
-        self.lensed_r = np.abs(self.r - r_eh * 1.08)
-        self.photon_ring = np.exp(-((self.r - (r_eh + 0.03)) / 0.032) ** 2)
-        self.halo_arc = bend * (0.4 + 0.6 * np.abs(self.ny / np.maximum(self.r, 1e-4)))
+        # Gravitational lensing of the FAR side of the disk:
+        # Light passing above/below the photon sphere bends into a thin circular Einstein ring + upper/lower arches
+        r_ph = self.r_shadow * 1.13
+        self.photon_ring = np.exp(-((self.r - r_ph) / 0.018) ** 2)
 
-        # Background stars
-        rs = np.random.RandomState(101)
+        # Smooth lensed arch wrapping closely around the shadow (top brighter because of positive tilt)
+        arch_width = self.r_shadow * 0.34
+        arch_r = self.r_shadow * 1.24
+        arch_env = np.exp(-((self.r - arch_r) / arch_width) ** 2)
+        # Stronger over the poles (|ny|/r) and smoothly tapers near the equatorial plane
+        polar_weight = np.clip((np.abs(self.ny) / np.maximum(self.r, 1e-4)) ** 1.1, 0.0, 1.0)
+        # Top arch (far disk bent over top) is brighter than secondary bottom image
+        top_asym = np.where(self.ny < 0, 1.0, 0.58)
+        self.lensed_arch = arch_env * polar_weight * top_asym
+
+        # Secondary faint inner Einstein sub-ring
+        self.inner_ring = np.exp(-((self.r - self.r_shadow * 1.05) / 0.010) ** 2) * 0.75
+
+        # Relativistic Doppler beaming: approaching side (-spin_dir * nx) is boosted
+        cos_theta = (-self.spin_dir * self.nx) / np.maximum(self.r, 0.12)
+        beta = np.clip(0.45 * np.sqrt(self.r_shadow / np.maximum(self.r, self.r_shadow)), 0.0, 0.55)
+        gamma = 1.0 / np.sqrt(1.0 - beta * beta)
+        self.doppler = np.clip((1.0 / (gamma * (1.0 - beta * cos_theta))) ** 2.1, 0.32, 2.15)
+
+        # Random spectral class (Gargantua Gold, Quasar Blue-White, or Crimson Magnetar)
+        pal_id = int(rs.randint(0, 3))
+        if pal_id == 0:  # Classic Gargantua Gold/Amber
+            self.c_cool = np.array([0.85, 0.22, 0.06], np.float32)
+            self.c_mid = np.array([1.00, 0.65, 0.22], np.float32)
+            self.c_hot = np.array([1.00, 0.96, 0.86], np.float32)
+        elif pal_id == 1:  # Relativistic Blue Quasar
+            self.c_cool = np.array([0.28, 0.20, 0.90], np.float32)
+            self.c_mid = np.array([0.25, 0.78, 1.00], np.float32)
+            self.c_hot = np.array([0.92, 0.98, 1.00], np.float32)
+        else:  # Crimson/Violet Accretion
+            self.c_cool = np.array([0.65, 0.08, 0.42], np.float32)
+            self.c_mid = np.array([1.00, 0.35, 0.25], np.float32)
+            self.c_hot = np.array([1.00, 0.92, 0.78], np.float32)
+
+        # Stars + subtle lensed background nebula
         self.star_mask = rs.rand(rows, cols) > 0.982
         self.star_phase = rs.uniform(0, 6.28, (rows, cols)).astype(np.float32)
-        self.dust = _value_noise(rows, cols, max(rows // 3, 4), seed=33)
+        self.dust = _value_noise(rows, cols, max(rows // 3, 4), seed=self.seed ^ 0x5A)
+
+        # Precompute Keplerian angular velocity omega(r) ~ r^(-1.5) (inner rings whip around fast!)
+        self.omega_disk = self.spin_dir * 0.55 / (np.maximum(self.disk_r, self.r_shadow) ** 1.35)
+        self.omega_lens = self.spin_dir * 0.85 / (np.maximum(self.r, self.r_shadow) ** 1.2)
 
     def render(self, t, dt):
-        r_eh = 0.25
-        # Doppler beaming: left side moving toward viewer is brighter/bluer-white
-        doppler = 0.72 + 0.38 * (-self.nx / np.maximum(self.r, 0.15))
+        r_eh = self.r_shadow
 
-        # Swirl coordinates in disk
-        swirl = self.disk_ang - t * (1.8 / np.maximum(self.disk_r, 0.22))
-        bands = (
-            0.55
-            + 0.25 * np.sin(swirl * 3.0 + self.disk_r * 16.0)
-            + 0.20 * np.cos(swirl * 7.0 - self.disk_r * 28.0 + t * 2.0)
+        # Primary thin accretion disk (ISCO at ~1.18 * r_shadow out to disk_outer)
+        r_isco = r_eh * 1.15
+        in_disk = self.disk_r > r_isco * 0.95
+        rad_prof = np.exp(-((self.disk_r - r_isco * 1.65) / (self.disk_outer * 0.48)) ** 2) * in_disk
+        # Sharp inner edge cutoff + soft outer fade
+        rad_prof *= np.clip((self.disk_r - r_isco * 0.92) / 0.05, 0.0, 1.0)
+        # Hide the back half of the disk *behind* the shadow, keep the front bridge crossing over the equator!
+        front_bridge = (self.ny >= -0.02) | (self.r > r_eh * 1.05)
+
+        phi_d = self.disk_ang - t * self.omega_disk
+        rings_d = (
+            0.56
+            + 0.24 * np.sin(phi_d * 2.0 + self.disk_r * 22.0)
+            + 0.20 * np.cos(phi_d * 5.0 - self.disk_r * 38.0)
         )
-        disk_env = np.exp(-((self.disk_r - 0.56) / 0.28) ** 2) * (self.disk_r > r_eh * 0.92)
-        # Upper/lower gravitationally lensed halo of the back of the accretion disk
-        lens_swirl = self.ang - t * 1.6
-        lens_tex = 0.65 + 0.35 * np.sin(lens_swirl * 5.0 + self.r * 22.0)
-        disk_intensity = np.clip((disk_env * bands + self.halo_arc * 0.55 * lens_tex) * doppler, 0.0, 1.3)
+        disk_val = rad_prof * rings_d * front_bridge
 
-        # Hot plasma palette: deep violet-red -> orange -> bright white-gold
-        heat = np.clip(disk_intensity + self.photon_ring * 0.95, 0.0, 1.4)
-        cr = np.clip(heat * 1.45, 0.0, 1.0)
-        cg = np.clip((heat - 0.18) * 1.15, 0.0, 1.0)
-        cb = np.clip((heat - 0.52) * 1.55 + self.dust * 0.18 * (1.0 - np.exp(-self.r * 2.0)), 0.0, 1.0)
+        # Lensed far-side halo arch
+        phi_l = self.ang - t * self.omega_lens
+        lens_tex = 0.62 + 0.38 * np.sin(phi_l * 4.0 + self.r * 26.0)
+        arch_val = self.lensed_arch * lens_tex * 0.85
 
-        # Background stars outside the event horizon
-        twinkle = (0.45 + 0.55 * np.sin(t * 2.4 + self.star_phase)) * self.star_mask
-        outside = np.clip((self.r - r_eh) / 0.04, 0.0, 1.0)
-        rgb = np.stack([cr, cg, cb], axis=-1)
-        rgb += twinkle[..., None] * np.array([0.85, 0.92, 1.0], np.float32)
+        # Combined intensity modulated by relativistic Doppler beaming
+        intensity = (disk_val + arch_val) * self.doppler + self.photon_ring * (0.75 + 0.35 * self.doppler) + self.inner_ring
+        intensity = np.clip(intensity, 0.0, 1.45)
 
-        # Pure black event horizon core (with crisp photon edge)
-        mask_bh = np.clip((self.r - (r_eh - 0.015)) / 0.02, 0.0, 1.0)
-        rgb *= mask_bh[..., None]
-        # Subtle deep space background noise outside so ASCII texture stays alive
-        rgb = np.maximum(rgb, (self.dust[..., None] * 0.12) * outside[..., None] * np.array([0.35, 0.45, 0.95], np.float32))
+        # Blackbody-like color ramp: cool outer/receding -> mid plasma -> white-hot inner/approaching
+        t_mid = np.clip(intensity / 0.65, 0.0, 1.0)[..., None]
+        t_hot = np.clip((intensity - 0.60) / 0.70, 0.0, 1.0)[..., None]
+        rgb = self.c_cool * t_mid + (self.c_mid - self.c_cool) * (t_mid ** 1.4) + (self.c_hot - self.c_mid) * t_hot
+        rgb *= np.clip(intensity * 1.25, 0.0, 1.0)[..., None]
+
+        # Background starfield & subtle deep-space dust (clipped cleanly by black hole shadow)
+        tw = (0.45 + 0.55 * np.sin(t * 2.2 + self.star_phase)) * self.star_mask
+        outside = np.clip((self.r - r_eh * 1.02) / 0.03, 0.0, 1.0)
+        bg = (self.dust[..., None] * 0.13) * np.array([0.35, 0.48, 0.95], np.float32)
+        bg += tw[..., None] * np.array([0.88, 0.94, 1.0], np.float32)
+        rgb = np.maximum(rgb, bg * outside[..., None])
+
+        # Event horizon shadow mask (allows front equatorial disk bridge to cross cleanly in front of shadow!)
+        shadow_occlude = np.clip((self.r - r_eh * 0.98) / 0.025, 0.0, 1.0)
+        front_disk_mask = np.clip(disk_val * (self.ny > 0.0) * 2.5, 0.0, 1.0)
+        final_vis = np.maximum(shadow_occlude, front_disk_mask)
+        rgb *= final_vis[..., None]
         return np.clip(rgb, 0.0, 1.0)
 
 
 class SynthwaveScene:
-    """80s Retro Outrun: striped neon sun, jagged mountains, infinite 3D perspective grid."""
+    """80s Retro Outrun with randomized mountain silhouettes, sun position, and neon palette."""
 
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
+
         y, x = np.mgrid[0:rows, 0:cols]
         aspect = (cols / max(1, rows)) * 0.5
         self.nx = ((x.astype(np.float32) / max(1, cols - 1)) * 2.0 - 1.0) * aspect
         self.ny = (y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0
-        self.horizon = 0.08  # slightly below vertical center
+        self.horizon = float(rs.uniform(0.02, 0.16))
+        self.sun_x = float(rs.uniform(-0.35, 0.35))
+        self.sun_rad = float(rs.uniform(0.36, 0.48))
+        self.scroll_spd = float(rs.uniform(1.8, 3.4))
 
-        # Sky gradient
+        palettes = [
+            ([0.10, 0.04, 0.24], [0.44, 0.08, 0.46], [0.12, 0.92, 1.00], [0.95, 0.18, 0.80]),
+            ([0.08, 0.06, 0.22], [0.48, 0.14, 0.28], [1.00, 0.65, 0.20], [1.00, 0.22, 0.55]),
+            ([0.04, 0.10, 0.24], [0.14, 0.22, 0.52], [0.20, 1.00, 0.82], [0.70, 0.30, 1.00]),
+        ]
+        p = palettes[int(rs.randint(0, len(palettes)))]
+        sky_top, sky_bot = np.array(p[0], np.float32), np.array(p[1], np.float32)
+        self.c_grid = np.array(p[2], np.float32)
+        self.c_neon = np.array(p[3], np.float32)
+
         sky_t = np.clip((self.ny + 1.0) / (1.0 + self.horizon), 0.0, 1.0)
-        self.sky = (
-            np.array([0.10, 0.04, 0.24], np.float32) * (1.0 - sky_t)[..., None]
-            + np.array([0.42, 0.08, 0.45], np.float32) * (sky_t ** 1.5)[..., None]
-        )
+        self.sky = sky_top * (1.0 - sky_t)[..., None] + sky_bot * (sky_t ** 1.4)[..., None]
 
-        # Twinkling sky stars
-        rs = np.random.RandomState(84)
-        self.stars = (rs.rand(rows, cols) > 0.978) & (self.ny < self.horizon - 0.08)
+        self.stars = (rs.rand(rows, cols) > 0.976) & (self.ny < self.horizon - 0.08)
         self.star_ph = rs.uniform(0, 6.28, (rows, cols)).astype(np.float32)
 
-        # Multi-layered jagged mountains along horizon
-        x1 = np.linspace(0, 12.0, cols, dtype=np.float32)
-        ridge1 = (
-            0.22 * np.abs(np.sin(x1 * 0.75 + 0.3))
-            + 0.10 * np.abs(np.sin(x1 * 1.9 + 1.1))
-            + 0.04 * np.sin(x1 * 5.2)
+        # Random multi-octave mountain skyline with valley aligned near sun_x
+        x1 = np.linspace(-1.5, 1.5, cols, dtype=np.float32) * aspect
+        ph1, ph2, ph3 = rs.uniform(0, 6.28, 3)
+        f1, f2 = rs.uniform(2.2, 3.6), rs.uniform(5.0, 8.5)
+        ridge = (
+            0.22 * np.abs(np.sin(x1 * f1 + ph1))
+            + 0.11 * np.abs(np.sin(x1 * f2 + ph2))
+            + 0.05 * np.sin(x1 * 13.0 + ph3)
         )
-        # Keep center dip so the giant sun shines between peaks
-        center_dip = 1.0 - 0.65 * np.exp(-((x1 - 6.0) / 2.2) ** 2)
-        mtn_top = self.horizon - ridge1 * center_dip
-        self.in_mtn = (self.ny >= mtn_top[:, None].T) & (self.ny <= self.horizon)
-        self.mtn_edge = np.abs(self.ny - mtn_top[:, None].T) < 0.028
+        valley = 1.0 - 0.65 * np.exp(-(((x1 - self.sun_x) / 0.65) ** 2))
+        mtn_top = self.horizon - ridge * valley
+        self.in_mtn = (self.ny >= mtn_top[None, :]) & (self.ny <= self.horizon)
+        self.mtn_edge = np.abs(self.ny - mtn_top[None, :]) < 0.028
 
-        # 3D ground projection coordinates
         gy = np.maximum(self.ny - self.horizon, 0.015)
         self.ground_mask = self.ny > self.horizon
         self.world_z = 0.55 / gy
@@ -163,141 +247,215 @@ class SynthwaveScene:
 
     def render(self, t, dt):
         frame = self.sky.copy()
-
-        # Stars
         tw = (0.45 + 0.55 * np.sin(t * 2.5 + self.star_ph)) * self.stars
         frame += tw[..., None] * np.array([0.9, 0.95, 1.0], np.float32)
 
-        # Giant striped retro sun
-        sun_cy = self.horizon - 0.22
-        sun_r = np.sqrt(self.nx ** 2 + (self.ny - sun_cy) ** 2)
-        in_sun = (sun_r < 0.42) & (self.ny <= self.horizon)
-        sun_t = np.clip((self.ny - (sun_cy - 0.42)) / 0.84, 0.0, 1.0)
-        # Horizontal scanline cuts on lower half of sun
-        cut_freq = np.sin((self.ny - sun_cy) * 65.0 - t * 1.2)
+        sun_cy = self.horizon - self.sun_rad * 0.52
+        sun_r = np.sqrt((self.nx - self.sun_x) ** 2 + (self.ny - sun_cy) ** 2)
+        in_sun = (sun_r < self.sun_rad) & (self.ny <= self.horizon)
+        sun_t = np.clip((self.ny - (sun_cy - self.sun_rad)) / (2.0 * self.sun_rad), 0.0, 1.0)
+        cut_freq = np.sin((self.ny - sun_cy) * 62.0 - t * 1.1)
         cut_thresh = np.where(self.ny > sun_cy - 0.02, -0.15 + 0.85 * sun_t, -2.0)
         sun_mask = in_sun & (cut_freq > cut_thresh)
         sun_col = (
-            np.array([1.00, 0.92, 0.30], np.float32) * (1.0 - sun_t)[..., None]
-            + np.array([1.00, 0.14, 0.58], np.float32) * sun_t[..., None]
+            np.array([1.00, 0.94, 0.34], np.float32) * (1.0 - sun_t)[..., None]
+            + self.c_neon * sun_t[..., None]
         )
-        # Soft sun aura
-        aura = np.exp(-((sun_r / 0.55) ** 2)) * (self.ny <= self.horizon) * 0.35
-        frame += aura[..., None] * np.array([1.0, 0.22, 0.62], np.float32)
+        aura = np.exp(-((sun_r / (self.sun_rad * 1.35)) ** 2)) * (self.ny <= self.horizon) * 0.35
+        frame += aura[..., None] * self.c_neon
         frame = np.where(sun_mask[..., None], sun_col, frame)
 
-        # Mountains (dark purple body + glowing cyan/pink ridge)
-        mtn_body = np.array([0.08, 0.04, 0.15], np.float32)
-        frame = np.where(self.in_mtn[..., None], mtn_body, frame)
-        frame = np.where(self.mtn_edge[..., None], np.array([0.95, 0.28, 0.90], np.float32), frame)
+        frame = np.where(self.in_mtn[..., None], np.array([0.08, 0.04, 0.16], np.float32), frame)
+        frame = np.where(self.mtn_edge[..., None], self.c_neon, frame)
 
-        # Infinite scrolling 3D perspective neon grid below horizon
-        z_scroll = self.world_z + t * 2.4
+        z_scroll = self.world_z + t * self.scroll_spd
         gx = np.abs(np.sin(self.world_x * np.pi * 1.15))
         gz = np.abs(np.sin(z_scroll * np.pi * 0.9))
-        line_x = np.exp(-((gx / 0.10) ** 2))
-        line_z = np.exp(-((gz / 0.12) ** 2))
-        grid = np.clip(np.maximum(line_x, line_z), 0.0, 1.0)
+        grid = np.clip(np.maximum(np.exp(-((gx / 0.10) ** 2)), np.exp(-((gz / 0.12) ** 2))), 0.0, 1.0)
         dist_fade = np.exp(-self.world_z * 0.06)
         hor_glow = np.exp(-((self.ny - self.horizon) / 0.06) ** 2)
 
         ground_col = (
             np.array([0.04, 0.02, 0.12], np.float32)
-            + (grid * dist_fade)[..., None] * np.array([0.12, 0.92, 1.00], np.float32)
-            + (line_x * 0.45 * dist_fade)[..., None] * np.array([0.95, 0.15, 0.78], np.float32)
-            + hor_glow[..., None] * np.array([1.0, 0.25, 0.75], np.float32) * 0.65
+            + (grid * dist_fade)[..., None] * self.c_grid
+            + (np.exp(-((gx / 0.10) ** 2)) * 0.45 * dist_fade)[..., None] * self.c_neon
+            + hor_glow[..., None] * self.c_neon * 0.65
         )
-        frame = np.where(self.ground_mask[..., None], ground_col, frame)
-        return np.clip(frame, 0.0, 1.0)
+        return np.clip(np.where(self.ground_mask[..., None], ground_col, frame), 0.0, 1.0)
 
 
 class GalaxyScene:
-    """Rotating 4-arm logarithmic spiral galaxy with glowing core and nebula clouds."""
+    """Physically modeled spiral galaxy: Hubble pitch angle, flat dark-matter rotation curve & orbiting stars."""
 
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
+
+        # Astrophysical parameters varied per seed
+        self.n_arms = int(rs.choice([2, 2, 3, 4, 5]))
+        pitch_deg = float(rs.uniform(14.0, 28.0))
+        self.wind_k = 1.0 / np.tan(np.radians(pitch_deg))  # Logarithmic spiral winding factor
+        self.bar_strength = float(rs.choice([0.0, 0.0, 0.45, 0.7]))  # Barred (SB) vs unbarred (S) spiral
+        self.spin_dir = float(rs.choice([-1.0, 1.0]))
+        tilt_y = float(rs.uniform(1.05, 1.85))  # Inclination foreshortening
+        roll = float(rs.uniform(-0.55, 0.55))
+
         y, x = np.mgrid[0:rows, 0:cols]
         aspect = (cols / max(1, rows)) * 0.5
-        nx = ((x.astype(np.float32) / max(1, cols - 1)) * 2.0 - 1.0) * aspect
-        ny = ((y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0) * 1.35
+        nx0 = ((x.astype(np.float32) / max(1, cols - 1)) * 2.0 - 1.0) * aspect
+        ny0 = (y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0
+        cr, sr = np.cos(roll), np.sin(roll)
+        nx = nx0 * cr - ny0 * sr
+        ny = (nx0 * sr + ny0 * cr) * tilt_y
 
         self.r = np.sqrt(nx * nx + ny * ny)
         self.ang = np.arctan2(ny, nx)
-        self.noise1 = _value_noise(rows, cols, max(rows // 3, 4), seed=17)
-        self.noise2 = _value_noise(rows, cols, max(rows // 6, 3), seed=29)
+        self.nx, self.ny = nx, ny
 
-        rs = np.random.RandomState(55)
-        self.stars = rs.rand(rows, cols) > 0.975
-        self.star_ph = rs.uniform(0, 6.28, (rows, cols)).astype(np.float32)
+        # Flat galaxy rotation curve (Rubin / dark-matter halo): v(r) = v0 * tanh(r / r_core) -> omega(r) = v(r)/r
+        r_core = float(rs.uniform(0.18, 0.30))
+        v_flat = float(rs.uniform(0.16, 0.28))
+        self.omega_grid = self.spin_dir * (v_flat * np.tanh(self.r / r_core)) / np.maximum(self.r, 0.06)
+
+        self.noise1 = _value_noise(rows, cols, max(rows // 3, 4), seed=self.seed ^ 0x11)
+        self.noise2 = _value_noise(rows, cols, max(rows // 6, 3), seed=self.seed ^ 0x22)
+        self.r_scale = float(rs.uniform(0.55, 0.85))
+
+        # True Keplerian/flat-curve orbiting star clusters (polar coordinates propagated each frame!)
+        n_orbit = max(240, (cols * rows) // 25)
+        self.st_r = rs.exponential(0.45, n_orbit).astype(np.float32)
+        self.st_r = np.clip(self.st_r, 0.05, 1.65)
+        # Cluster stars preferentially along spiral arms initially
+        arm_pick = rs.randint(0, self.n_arms, n_orbit)
+        arm_ang = (2.0 * np.pi * arm_pick / self.n_arms) - self.wind_k * np.log(self.st_r + 0.08)
+        self.st_theta0 = (arm_ang + rs.normal(0.0, 0.28, n_orbit)).astype(np.float32)
+        self.st_omega = self.spin_dir * (v_flat * np.tanh(self.st_r / r_core)) / np.maximum(self.st_r, 0.06)
+        self.st_bright = rs.uniform(0.45, 1.0, n_orbit).astype(np.float32)
+        self.cr, self.sr, self.tilt_y, self.aspect = cr, sr, tilt_y, aspect
+
+        # Spectral color variants (Milky Way Blue-Gold, Starburst Cyan-Pink, Warm Amber-Violet)
+        pal = int(rs.randint(0, 3))
+        if pal == 0:
+            self.c_core = np.array([1.00, 0.88, 0.65], np.float32)
+            self.c_arm = np.array([0.42, 0.76, 1.00], np.float32)
+            self.c_dust = np.array([0.85, 0.35, 0.75], np.float32)
+        elif pal == 1:
+            self.c_core = np.array([1.00, 0.94, 0.82], np.float32)
+            self.c_arm = np.array([0.22, 0.95, 0.92], np.float32)
+            self.c_dust = np.array([0.98, 0.25, 0.68], np.float32)
+        else:
+            self.c_core = np.array([1.00, 0.78, 0.42], np.float32)
+            self.c_arm = np.array([0.65, 0.58, 1.00], np.float32)
+            self.c_dust = np.array([0.95, 0.32, 0.38], np.float32)
+
+        # Distant background stars
+        self.bg_stars = rs.rand(rows, cols) > 0.984
+        self.bg_ph = rs.uniform(0, 6.28, (rows, cols)).astype(np.float32)
 
     def render(self, t, dt):
-        # Inner core rotates faster than outer arms
-        rot = self.ang - t * (0.28 + 0.35 * np.exp(-self.r * 2.0))
-        arms = 0.5 + 0.5 * np.cos(4.0 * rot + np.log(self.r + 0.08) * 5.2)
-        arm_pow = (arms ** 2.2) * np.exp(-self.r * 1.15)
-        nebula = arm_pow * (0.55 + 0.65 * self.noise1) + 0.25 * self.noise2 * np.exp(-self.r * 1.3)
-        core = np.exp(-(self.r / 0.24) ** 2)
+        # Pattern speed of density waves (rotates smoothly as a whole while stars orbit faster inside)
+        pattern_rot = self.spin_dir * t * 0.14
+        theta = self.ang - pattern_rot
 
-        # Warm golden core -> cyan/blue arms -> magenta/purple dust
-        r = core * 1.15 + nebula * 0.45 + arm_pow * 0.35
-        g = core * 0.92 + arm_pow * 0.72 + nebula * 0.22
-        b = core * 0.70 + arm_pow * 1.05 + nebula * 0.65 + 0.08 * self.noise2
+        # Logarithmic spiral arm density wave
+        spiral_phase = self.n_arms * (theta + self.wind_k * np.log(self.r + 0.08))
+        arms = (0.5 + 0.5 * np.cos(spiral_phase)) ** 2.3
+        disk_env = np.exp(-self.r / self.r_scale)
 
-        tw = (0.4 + 0.6 * np.sin(t * 2.8 + self.star_ph)) * self.stars
-        rgb = np.stack([r, g, b], axis=-1) + tw[..., None] * np.array([0.9, 0.95, 1.0], np.float32)
+        # Optional central stellar bar (barred spiral galaxies)
+        bar = 0.0
+        if self.bar_strength > 0.0:
+            bx = self.nx * np.cos(-pattern_rot) - self.ny * np.sin(-pattern_rot)
+            by = self.nx * np.sin(-pattern_rot) + self.ny * np.cos(-pattern_rot)
+            bar = self.bar_strength * np.exp(-((bx / 0.34) ** 2 + (by / 0.09) ** 2))
+
+        core = np.exp(-(self.r / 0.22) ** 2) + bar
+        arm_dens = arms * disk_env * (0.55 + 0.65 * self.noise1)
+        dust_lane = (0.5 + 0.5 * np.sin(spiral_phase - 0.8)) * disk_env * self.noise2 * 0.45
+
+        rgb = (
+            core[..., None] * self.c_core
+            + arm_dens[..., None] * self.c_arm
+            + dust_lane[..., None] * self.c_dust
+        )
+
+        # Project physically orbiting star clusters onto screen grid
+        ang_now = self.st_theta0 + self.st_omega * t
+        gx = self.st_r * np.cos(ang_now)
+        gy = self.st_r * np.sin(ang_now) / self.tilt_y
+        sx = gx * self.cr + gy * self.sr
+        sy = -gx * self.sr + gy * self.cr
+        px = ((sx / self.aspect + 1.0) * 0.5) * (self.cols - 1)
+        py = ((sy + 1.0) * 0.5) * (self.rows - 1)
+        ok = (px >= 0) & (px < self.cols) & (py >= 0) & (py < self.rows)
+        if ok.any():
+            ix, iy = px[ok].astype(np.int32), py[ok].astype(np.int32)
+            col_st = self.st_bright[ok, None] * (0.65 * self.c_arm + 0.35 * np.array([1.0, 1.0, 1.0], np.float32))
+            rgb[iy, ix] = np.maximum(rgb[iy, ix], col_st)
+
+        # Background stars
+        tw = (0.4 + 0.6 * np.sin(t * 2.4 + self.bg_ph)) * self.bg_stars
+        rgb += tw[..., None] * np.array([0.85, 0.92, 1.0], np.float32)
         return np.clip(rgb, 0.0, 1.0)
 
 
 class OceanScene:
-    """Moonlit neon ocean swells, shimmering light path, aurora sky, and foam crests."""
+    """Randomized moonlit neon ocean swells, aurora sky, and foaming wave crests."""
 
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
         y, x = np.mgrid[0:rows, 0:cols]
         self.nx = (x.astype(np.float32) / max(1, cols - 1)) * 2.0 - 1.0
         self.ny = (y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0
-        self.horizon = -0.18
-        self.cloud = _value_noise(rows, cols, max(rows // 3, 4), seed=61)
-
-        rs = np.random.RandomState(73)
+        self.horizon = float(rs.uniform(-0.26, -0.08))
+        self.moon_x = float(rs.uniform(-0.45, 0.45))
+        self.cloud = _value_noise(rows, cols, max(rows // 3, 4), seed=self.seed ^ 0x3C)
         self.stars = (rs.rand(rows, cols) > 0.98) & (self.ny < self.horizon)
         self.star_ph = rs.uniform(0, 6.28, (rows, cols)).astype(np.float32)
+        self.wave_spd = float(rs.uniform(0.8, 1.5))
+        aurora_palettes = [
+            [0.12, 0.92, 0.65],
+            [0.45, 0.55, 1.00],
+            [0.95, 0.35, 0.72],
+        ]
+        self.aurora_col = np.array(
+            aurora_palettes[int(rs.randint(0, len(aurora_palettes)))],
+            np.float32,
+        )
 
     def render(self, t, dt):
-        # Sky with subtle aurora ribbons
         sky_t = np.clip((self.ny + 1.0) / (1.0 + self.horizon), 0.0, 1.0)
         aurora = np.exp(-((self.ny + 0.55 + 0.14 * np.sin(self.nx * 2.6 + t * 0.5)) / 0.16) ** 2)
         aurora *= 0.5 + 0.5 * np.sin(self.nx * 5.0 - t * 0.9)
         sky = (
             np.array([0.05, 0.08, 0.18], np.float32) * (1.0 - sky_t)[..., None]
             + np.array([0.10, 0.18, 0.36], np.float32) * sky_t[..., None]
-            + aurora[..., None] * np.array([0.12, 0.92, 0.65], np.float32) * 0.65
+            + aurora[..., None] * self.aurora_col * 0.68
             + (self.cloud * 0.12)[..., None] * np.array([0.3, 0.45, 0.8], np.float32)
         )
         tw = (0.45 + 0.55 * np.sin(t * 2.2 + self.star_ph)) * self.stars
         sky += tw[..., None] * np.array([0.9, 0.95, 1.0], np.float32)
 
-        # Glowing moon near horizon
         aspect = (self.cols / max(1, self.rows)) * 0.5
-        mr = np.sqrt(((self.nx - 0.15) * aspect) ** 2 + (self.ny - (self.horizon - 0.24)) ** 2)
-        moon = np.clip((0.14 - mr) / 0.02, 0.0, 1.0)
-        moon_halo = np.exp(-((mr / 0.30) ** 2)) * 0.45
+        mr = np.sqrt(((self.nx - self.moon_x) * aspect) ** 2 + (self.ny - (self.horizon - 0.24)) ** 2)
+        moon = np.clip((0.13 - mr) / 0.02, 0.0, 1.0)
+        moon_halo = np.exp(-((mr / 0.28) ** 2)) * 0.45
         sky += moon_halo[..., None] * np.array([0.55, 0.78, 1.0], np.float32)
         sky = np.where(moon[..., None] > 0.5, np.array([1.0, 0.97, 0.88], np.float32), sky)
 
-        # Ocean waves (perspective depth below horizon)
         depth = np.maximum(self.ny - self.horizon, 0.012)
         z = 0.6 / depth
         wx = self.nx * (0.8 + z * 0.35)
-        w1 = np.sin(wx * 5.0 + z * 2.5 - t * 2.4)
-        w2 = np.sin(wx * 9.5 - z * 1.8 - t * 1.7)
-        w3 = np.cos(wx * 3.2 + z * 4.2 - t * 3.1)
-        wave = (w1 * 0.45 + w2 * 0.30 + w3 * 0.25)  # -1..1
+        tt = t * self.wave_spd
+        w1 = np.sin(wx * 5.0 + z * 2.5 - tt * 2.4)
+        w2 = np.sin(wx * 9.5 - z * 1.8 - tt * 1.7)
+        w3 = np.cos(wx * 3.2 + z * 4.2 - tt * 3.1)
+        wave = w1 * 0.45 + w2 * 0.30 + w3 * 0.25
 
         crest = np.clip((wave - 0.35) / 0.55, 0.0, 1.0) ** 1.4
         trough = np.clip(0.5 + 0.5 * wave, 0.0, 1.0)
-        # Shimmering moon reflection column on waves
-        moon_path = np.exp(-(((self.nx - 0.15 + wave * 0.05) / (0.08 + depth * 0.18)) ** 2))
+        moon_path = np.exp(-(((self.nx - self.moon_x + wave * 0.05) / (0.08 + depth * 0.18)) ** 2))
         shimmer = moon_path * np.clip(0.45 + 0.75 * wave, 0.0, 1.0)
 
         water = (
@@ -310,113 +468,144 @@ class OceanScene:
 
 
 class TunnelScene:
-    """Hyperspace 3D cyber tunnel rushing forward with twisting neon plasma."""
+    """Hyperspace 3D cyber tunnel with randomized polygon symmetry and neon palette."""
 
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
         y, x = np.mgrid[0:rows, 0:cols]
         aspect = (cols / max(1, rows)) * 0.5
         self.nx = ((x.astype(np.float32) / max(1, cols - 1)) * 2.0 - 1.0) * aspect
         self.ny = (y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0
-        self.r = np.maximum(np.sqrt(self.nx * self.nx + self.ny * self.ny), 0.04)
         self.ang = np.arctan2(self.ny, self.nx)
+        r_euclid = np.sqrt(self.nx * self.nx + self.ny * self.ny)
+
+        sides = int(rs.choice([0, 4, 6, 8]))  # 0=circle, 4=square, 6=hex, 8=oct
+        if sides > 0:
+            sector = np.pi / sides
+            a_mod = ((self.ang + sector) % (2.0 * sector)) - sector
+            r_poly = r_euclid * np.cos(a_mod)
+            r_eff = 0.55 * r_poly + 0.45 * r_euclid
+        else:
+            r_eff = r_euclid
+        self.r = np.maximum(r_eff, 0.04)
         self.inv_r = 0.75 / self.r
+        self.spokes_n = float(rs.choice([6.0, 8.0, 12.0]))
+        self.speed = float(rs.uniform(2.2, 3.6))
+        self.twist = float(rs.uniform(0.10, 0.28)) * float(rs.choice([-1.0, 1.0]))
 
     def render(self, t, dt):
-        u = self.inv_r + t * 2.8
-        v = self.ang / np.pi + 0.18 * np.sin(self.inv_r * 1.4 - t * 1.5)
-
+        u = self.inv_r + t * self.speed
+        v = self.ang / np.pi + self.twist * np.sin(self.inv_r * 1.4 - t * 1.5)
         rings = 0.5 + 0.5 * np.cos(u * 4.5)
-        spokes = 0.5 + 0.5 * np.sin(v * np.pi * 8.0)
+        spokes = 0.5 + 0.5 * np.sin(v * np.pi * self.spokes_n)
         grid = np.maximum(rings ** 4, spokes ** 5)
         plasma = 0.5 + 0.5 * np.sin(u * 1.8 + np.cos(v * np.pi * 4.0 + t))
-
         depth_fog = np.clip(self.r * 1.35, 0.0, 1.0)
         cr = (grid * 0.95 + plasma * 0.35) * depth_fog
         cg = (grid * 0.45 + (1.0 - plasma) * 0.55) * depth_fog
         cb = (grid * 1.00 + 0.45) * depth_fog
-        # Bright portal glow right at the vanishing point
         core = np.exp(-((self.r / 0.16) ** 2))
         rgb = np.stack([cr, cg, cb], axis=-1) + core[..., None] * np.array([0.4, 0.9, 1.0], np.float32)
         return np.clip(rgb, 0.0, 1.0)
 
 
 class CityScene:
-    """Rich cyberpunk night skyline: aurora/moon sky, neon signs, traffic, reflections & fireworks."""
+    """Procedurally generated skyline: different building counts/architectures, moon phase, neon, traffic & water."""
 
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
-        rs = np.random.RandomState(21)
+        rs, self.seed = _make_rng(seed)
         self.rs = rs
         Y, X = np.mgrid[0:rows, 0:cols]
         self.Y = Y.astype(np.float32)
         self.X = X.astype(np.float32)
 
-        # Water reflection occupies bottom 20% of the screen
-        self.water_y = int(rows * 0.80)
+        self.water_y = int(rows * rs.uniform(0.76, 0.84))
         sky_h = max(1, self.water_y)
 
-        # Richer sky gradient (luminance > 0.10 so ASCII characters stay visible across the whole sky!)
+        # Randomized sky theme (Twilight Indigo, Crimson Synth, Northern Teal)
+        sky_themes = [
+            ([0.08, 0.10, 0.25], [0.24, 0.11, 0.36], [0.38, 0.14, 0.26]),
+            ([0.06, 0.12, 0.22], [0.14, 0.28, 0.38], [0.18, 0.45, 0.52]),
+            ([0.12, 0.06, 0.20], [0.34, 0.10, 0.28], [0.55, 0.18, 0.24]),
+        ]
+        st = sky_themes[int(rs.randint(0, len(sky_themes)))]
         t = np.clip(self.Y / sky_h, 0.0, 1.0)
         sky = (
-            np.array([0.08, 0.10, 0.24], np.float32) * (1.0 - t)[..., None]
-            + np.array([0.22, 0.10, 0.34], np.float32) * t[..., None]
+            np.array(st[0], np.float32) * (1.0 - t)[..., None]
+            + np.array(st[1], np.float32) * t[..., None]
         )
-        cloud = _value_noise(rows, cols, max(rows // 3, 4), seed=7)
+        cloud = _value_noise(rows, cols, max(rows // 3, 4), seed=self.seed ^ 0x77)
         cloud *= np.clip(1.0 - self.Y / (sky_h * 0.85), 0.0, 1.0)
-        sky += cloud[..., None] * np.array([0.16, 0.12, 0.32], np.float32)
+        sky += cloud[..., None] * np.array([0.16, 0.14, 0.30], np.float32)
         horizon_glow = np.exp(-(((sky_h - self.Y) / max(2.0, sky_h * 0.22)) ** 2))
-        sky += horizon_glow[..., None] * np.array([0.36, 0.14, 0.26], np.float32)
+        sky += horizon_glow[..., None] * np.array(st[2], np.float32)
 
-        # Glowing full moon in upper-left sky
-        mx, my = cols * 0.20, sky_h * 0.22
+        # Randomized moon position & crescent/full phase
+        mx = cols * float(rs.uniform(0.14, 0.86))
+        my = sky_h * float(rs.uniform(0.16, 0.34))
+        moon_rad = max(3.5, rows * float(rs.uniform(0.065, 0.095)))
         mr = np.sqrt(((self.X - mx) * 0.5) ** 2 + (self.Y - my) ** 2)
-        moon_rad = max(3.5, rows * 0.075)
-        moon_halo = np.exp(-((mr / (moon_rad * 2.8)) ** 2)) * 0.45
+        moon_halo = np.exp(-((mr / (moon_rad * 2.5)) ** 2)) * 0.38
         sky += moon_halo[..., None] * np.array([0.65, 0.80, 1.0], np.float32)
         moon_disc = mr < moon_rad
-        sky = np.where(moon_disc[..., None], np.array([1.0, 0.96, 0.85], np.float32), sky)
+        if rs.rand() < 0.55:  # Crescent phase!
+            off_x = float(rs.choice([-1.0, 1.0])) * moon_rad * float(rs.uniform(0.65, 1.1))
+            cut_r = np.sqrt(((self.X - (mx + off_x)) * 0.5) ** 2 + (self.Y - (my - 0.6)) ** 2)
+            moon_disc = moon_disc & (cut_r > moon_rad * 0.92)
+        sky = np.where(moon_disc[..., None], np.array([1.0, 0.97, 0.88], np.float32), sky)
 
-        # Back-layer hazy skyline silhouettes
+        # Back skyline (random building density & heights)
         back_h = np.zeros(cols, np.int32)
+        min_bw_b = max(4, int(cols // rs.randint(28, 48)))
+        max_bw_b = max(min_bw_b + 3, int(cols // rs.randint(12, 20)))
         x = 0
         while x < cols:
-            bw = int(rs.randint(max(5, cols // 35), max(12, cols // 16)))
-            h = int(rs.randint(int(sky_h * 0.25), int(sky_h * 0.68)))
+            bw = int(rs.randint(min_bw_b, max_bw_b))
+            h = 0 if rs.rand() < 0.10 else int(rs.randint(int(sky_h * 0.24), int(sky_h * 0.72)))
             back_h[x:x + bw] = h
             x += bw
         d_sky = (sky_h - 1) - self.Y
         back_mask = (d_sky >= 0) & (d_sky < back_h[X.astype(np.int32)])
-        back_col = np.array([0.13, 0.11, 0.26], np.float32)
-        sky = np.where(back_mask[..., None], back_col, sky)
+        sky = np.where(back_mask[..., None], np.array([0.14, 0.12, 0.28], np.float32), sky)
 
-        # Foreground detailed skyscrapers + neon rooftop trim + lit windows
+        # Foreground skyline: variable building count, widths, stepped roofs, spires & neon signs
         heights = np.zeros(cols, np.int32)
         b_tint = np.zeros((cols, 3), np.float32)
         neon_top = np.zeros((cols, 3), np.float32)
+        spires = np.zeros(cols, np.int32)
+        neon_cols = np.array([[0.15, 0.95, 1.0], [1.0, 0.22, 0.78], [1.0, 0.75, 0.22], [0.45, 1.0, 0.55]], np.float32)
+
+        min_bw = max(5, int(cols // rs.randint(22, 42)))
+        max_bw = max(min_bw + 4, int(cols // rs.randint(10, 18)))
         x = 0
-        neon_cols = np.array([[0.15, 0.95, 1.0], [1.0, 0.22, 0.78], [1.0, 0.75, 0.22]], np.float32)
         while x < cols:
-            bw = int(rs.randint(max(6, cols // 30), max(14, cols // 14)))
-            h = 0 if rs.rand() < 0.08 else int(rs.randint(int(sky_h * 0.18), int(sky_h * 0.56)))
+            bw = int(rs.randint(min_bw, max_bw))
+            h = 0 if rs.rand() < 0.10 else int(rs.randint(int(sky_h * 0.18), int(sky_h * 0.62)))
             heights[x:x + bw] = h
-            tint = 0.09 + 0.06 * rs.rand()
-            b_tint[x:x + bw] = [tint * 0.9, tint * 0.95, tint * 1.4]
-            if h > 0 and rs.rand() < 0.55:
+            tint = 0.09 + 0.07 * rs.rand()
+            b_tint[x:x + bw] = [tint * 0.9, tint * 0.95, tint * 1.45]
+            if h > int(sky_h * 0.35) and bw >= 8 and rs.rand() < 0.45:
+                # Rooftop spire / antenna right at center of building
+                sx = min(cols - 1, x + bw // 2)
+                spires[sx] = h + int(rs.randint(3, max(4, int(sky_h * 0.12))))
+            if h > 0 and rs.rand() < 0.58:
                 neon_top[x:x + bw] = neon_cols[int(rs.randint(0, len(neon_cols)))]
             x += bw
 
         bmask = (d_sky >= 0) & (d_sky < heights[X.astype(np.int32)])
+        spire_mask = (d_sky >= heights[X.astype(np.int32)]) & (d_sky < spires[X.astype(np.int32)])
         buildings = b_tint[X.astype(np.int32)]
 
-        # Neon rooftop lines
         roof = (d_sky >= 0) & (np.abs(d_sky - heights[X.astype(np.int32)]) < 1.2)
         buildings = np.where(roof[..., None], np.maximum(buildings, neon_top[X.astype(np.int32)]), buildings)
 
-        # Warm & cyan lit office/apartment windows
-        win_grid = ((X.astype(np.int32) % 4) <= 1) & ((Y.astype(np.int32) % 3) == 1) & bmask
-        warm = win_grid & (rs.rand(rows, cols) < 0.42)
-        cyan_w = win_grid & (~warm) & (rs.rand(rows, cols) < 0.14)
+        # Randomized window pattern density
+        win_prob = float(rs.uniform(0.32, 0.55))
+        win_grid = ((X.astype(np.int32) % int(rs.choice([3, 4, 5]))) <= 1) & ((Y.astype(np.int32) % int(rs.choice([2, 3]))) == 1) & bmask
+        warm = win_grid & (rs.rand(rows, cols) < win_prob)
+        cyan_w = win_grid & (~warm) & (rs.rand(rows, cols) < 0.18)
         buildings = np.where(
             warm[..., None],
             np.array([1.0, 0.80, 0.38], np.float32) * (0.55 + 0.45 * rs.rand(rows, cols))[..., None],
@@ -428,22 +617,27 @@ class CityScene:
             buildings,
         )
 
-        # Bright promenade strip right above the water
-        promenade = (self.Y >= sky_h - 2) & (self.Y <= sky_h)
+        # Combine buildings + spires
         self.base_upper = np.where(bmask[..., None], buildings, sky)
-        self.base_upper = np.where(promenade[..., None], np.array([0.35, 0.25, 0.48], np.float32), self.base_upper)
+        self.base_upper = np.where(spire_mask[..., None], np.array([0.45, 0.50, 0.65], np.float32), self.base_upper)
+        # Blinking aviation beacon tips on spire tops
+        beacon_y = (sky_h - 1) - (spires - 1)
+        bx = np.nonzero(spires > 0)[0]
+        self.beacon_x = bx
+        self.beacon_y = np.clip(beacon_y[bx], 0, sky_h - 1)
 
-        # Stars
-        self.stars_y = rs.randint(0, max(1, int(sky_h * 0.65)), size=max(45, cols // 3))
-        self.stars_x = rs.randint(0, cols, size=max(45, cols // 3))
-        self.stars_phase = rs.uniform(0, 6.28, size=max(45, cols // 3))
+        promenade = (self.Y >= sky_h - 2) & (self.Y <= sky_h)
+        self.base_upper = np.where(promenade[..., None], np.array([0.36, 0.25, 0.50], np.float32), self.base_upper)
 
-        # Moving traffic cars on promenade
-        n_cars = max(10, cols // 24)
+        n_stars = int(rs.randint(max(30, cols // 5), max(60, cols // 2)))
+        self.stars_y = rs.randint(0, max(1, int(sky_h * 0.65)), size=n_stars)
+        self.stars_x = rs.randint(0, cols, size=n_stars)
+        self.stars_phase = rs.uniform(0, 6.28, size=n_stars)
+
+        n_cars = int(rs.randint(max(6, cols // 35), max(14, cols // 14)))
         self.car_x = rs.uniform(0, cols, n_cars).astype(np.float32)
-        self.car_spd = rs.choice([-1.0, 1.0], n_cars).astype(np.float32) * rs.uniform(12.0, 26.0, n_cars).astype(np.float32)
+        self.car_spd = rs.choice([-1.0, 1.0], n_cars).astype(np.float32) * rs.uniform(12.0, 28.0, n_cars).astype(np.float32)
 
-        # Fireworks
         self.fw_palette = np.array([
             [1.0, 0.32, 0.45], [1.0, 0.85, 0.28], [0.28, 1.0, 0.72],
             [0.32, 0.78, 1.0], [0.95, 0.42, 1.0],
@@ -452,11 +646,11 @@ class CityScene:
         self.next_burst = 0.0
 
     def _spawn_burst(self, t):
-        cx = float(self.rs.uniform(self.cols * 0.18, self.cols * 0.88))
-        cy = float(self.rs.uniform(self.water_y * 0.14, self.water_y * 0.48))
-        n = 72
+        cx = float(self.rs.uniform(self.cols * 0.14, self.cols * 0.86))
+        cy = float(self.rs.uniform(self.water_y * 0.14, self.water_y * 0.46))
+        n = int(self.rs.randint(60, 95))
         ang = self.rs.uniform(0, 2 * np.pi, n).astype(np.float32)
-        spd = self.rs.uniform(8.0, 28.0, n).astype(np.float32)
+        spd = self.rs.uniform(9.0, 32.0, n).astype(np.float32)
         col = self.fw_palette[int(self.rs.randint(0, len(self.fw_palette)))]
         self.bursts.append((t, cx, cy, ang, spd, col))
 
@@ -464,11 +658,12 @@ class CityScene:
         frame = self.base_upper.copy()
         sky_h = self.water_y
 
-        # Twinkling stars
         tw = 0.45 + 0.55 * (0.5 + 0.5 * np.sin(t * 2.5 + self.stars_phase))
         frame[self.stars_y, self.stars_x] = np.maximum(frame[self.stars_y, self.stars_x], tw[:, None])
 
-        # Moving traffic streaks along promenade
+        if len(self.beacon_x) and (np.sin(t * 3.5) > 0.2):
+            frame[self.beacon_y, self.beacon_x] = np.array([1.0, 0.2, 0.2], np.float32)
+
         step = max(0.001, min(dt, 0.1))
         self.car_x = (self.car_x + self.car_spd * step) % self.cols
         car_y = max(0, sky_h - 1)
@@ -480,10 +675,9 @@ class CityScene:
                 frame[car_y, (ix - int(np.sign(sp))) % self.cols], col * 0.55
             )
 
-        # Multi-particle fireworks
         if t >= self.next_burst:
             self._spawn_burst(t)
-            self.next_burst = t + float(self.rs.uniform(0.65, 1.4))
+            self.next_burst = t + float(self.rs.uniform(0.55, 1.35))
 
         alive = []
         for t0, cx, cy, ang, spd, col in self.bursts:
@@ -500,7 +694,6 @@ class CityScene:
                 frame[iy, ix] = np.maximum(frame[iy, ix], col * fade)
         self.bursts = alive
 
-        # Shimmering water reflection in bottom 20%
         wh = self.rows - sky_h
         if wh > 0:
             src_y = np.clip(sky_h - 1 - np.arange(wh) * 2, 0, sky_h - 1)
@@ -517,36 +710,43 @@ class CityScene:
 
 
 class PlasmaScene:
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
         y, x = np.mgrid[0:rows, 0:cols]
         self.x = (x.astype(np.float32) / max(1, cols - 1)) * 2.0 - 1.0
         self.y = ((y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0) * (rows * 2.0 / max(1, cols))
+        self.f1, self.f2, self.f3 = rs.uniform(2.5, 5.2, 3).astype(np.float32)
+        self.ph = rs.uniform(0, 6.28, 3).astype(np.float32)
 
     def render(self, t, dt):
-        v1 = np.sin(self.x * 3.5 + t * 0.9)
-        v2 = np.sin(self.y * 4.2 - t * 0.7)
-        v3 = np.sin((self.x + self.y) * 3.0 + t * 0.6)
+        v1 = np.sin(self.x * self.f1 + t * 0.9 + self.ph[0])
+        v2 = np.sin(self.y * self.f2 - t * 0.7 + self.ph[1])
+        v3 = np.sin((self.x + self.y) * self.f3 + t * 0.6)
         cx = self.x + 0.4 * np.sin(t * 0.4)
         cy = self.y + 0.4 * np.cos(t * 0.5)
         v4 = np.sin(np.sqrt(cx * cx + cy * cy) * 6.0 - t * 1.4)
         v = (v1 + v2 + v3 + v4) * 0.25
-        r = 0.5 + 0.5 * np.sin(np.pi * v + 0.0 + t * 0.2)
-        g = 0.5 + 0.5 * np.sin(np.pi * v + 2.1 - t * 0.15)
-        b = 0.5 + 0.5 * np.sin(np.pi * v + 4.2 + t * 0.25)
+        r = 0.5 + 0.5 * np.sin(np.pi * v + self.ph[0] + t * 0.2)
+        g = 0.5 + 0.5 * np.sin(np.pi * v + self.ph[1] - t * 0.15)
+        b = 0.5 + 0.5 * np.sin(np.pi * v + self.ph[2] + t * 0.25)
         return np.clip(np.stack([r, g, b], axis=-1).astype(np.float32) * 0.88, 0.0, 1.0)
 
 
 class FireScene:
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
         self.heat = np.zeros((rows, cols), np.float32)
-        self.rs = np.random.RandomState(7)
+        self.rs = rs
+        self.wind = int(rs.choice([-1, 0, 0, 1]))
 
     def render(self, t, dt):
         self.heat[-1, :] = 0.70 + 0.30 * self.rs.rand(self.cols)
         self.heat[-2, :] = np.maximum(self.heat[-2, :], 0.50 * self.rs.rand(self.cols))
         up = np.roll(self.heat, -1, axis=0)
+        if self.wind != 0 and (int(t * 24) % 3 == 0):
+            up = np.roll(up, self.wind, axis=1)
         left = np.roll(up, -1, axis=1)
         right = np.roll(up, 1, axis=1)
         below = np.roll(up, -1, axis=0)
@@ -560,13 +760,14 @@ class FireScene:
 
 
 class RainScene:
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
-        rs = np.random.RandomState(99)
-        n_drops = max(60, int(cols * 0.75))
+        rs, self.seed = _make_rng(seed)
+        n_drops = int(rs.randint(max(50, int(cols * 0.5)), max(90, int(cols * 1.0))))
         self.dx = rs.uniform(0, cols, n_drops).astype(np.float32)
         self.dy = rs.uniform(0, rows, n_drops).astype(np.float32)
-        self.spd = rs.uniform(22.0, 46.0, n_drops).astype(np.float32)
+        self.spd = rs.uniform(22.0, 48.0, n_drops).astype(np.float32)
+        self.slant = float(rs.uniform(-0.28, 0.28))
         self.col_idx = rs.randint(0, 3, n_drops)
         self.palette = np.array([
             [0.15, 0.88, 1.00],
@@ -583,32 +784,33 @@ class RainScene:
         frame = self.bg.copy()
         step = max(0.001, min(dt, 0.1))
         self.dy = self.dy + self.spd * step
-        self.dx = (self.dx + self.spd * 0.18 * step) % self.cols
+        self.dx = (self.dx + self.spd * self.slant * step) % self.cols
         reset = self.dy >= self.rows
         self.dy[reset] -= self.rows
         for k in range(6):
             yy = (self.dy.astype(np.int32) - k) % self.rows
-            xx = (self.dx.astype(np.int32) - int(k * 0.2)) % self.cols
+            xx = (self.dx.astype(np.int32) - int(k * self.slant)) % self.cols
             fade = (6 - k) / 6.0
             frame[yy, xx] = np.maximum(frame[yy, xx], self.palette[self.col_idx] * fade)
         return np.clip(frame, 0.0, 1.0)
 
 
 class StarfieldScene:
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
-        rs = np.random.RandomState(13)
+        rs, self.seed = _make_rng(seed)
         n = max(180, (cols * rows) // 35)
         self.sx = rs.uniform(-1.0, 1.0, n).astype(np.float32)
         self.sy = rs.uniform(-1.0, 1.0, n).astype(np.float32)
         self.sz = rs.uniform(0.05, 1.0, n).astype(np.float32)
         self.tint = rs.uniform(0.7, 1.0, (n, 3)).astype(np.float32)
         self.tint[:, 2] = np.clip(self.tint[:, 2] + 0.18, 0, 1)
-        self.nebula = _value_noise(rows, cols, max(rows // 3, 4), seed=5) * 0.24
+        self.nebula = _value_noise(rows, cols, max(rows // 3, 4), seed=self.seed ^ 0x44) * 0.24
+        self.warp_spd = float(rs.uniform(0.35, 0.70))
 
     def render(self, t, dt):
         step = max(0.001, min(dt, 0.1))
-        self.sz -= 0.45 * step
+        self.sz -= self.warp_spd * step
         dead = self.sz <= 0.03
         if dead.any():
             self.sz[dead] = 1.0
@@ -642,10 +844,14 @@ BUILTIN_SCENES = {
 
 
 class _CustomWrapper:
-    def __init__(self, mod, cols, rows):
+    def __init__(self, mod, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
+        self.seed = seed
         if hasattr(mod, "Scene"):
-            self.obj = mod.Scene(cols, rows)
+            try:
+                self.obj = mod.Scene(cols, rows, seed=seed)
+            except TypeError:
+                self.obj = mod.Scene(cols, rows)
             self.fn = None
         elif hasattr(mod, "render"):
             self.obj = None
@@ -664,16 +870,16 @@ class _CustomWrapper:
         return np.clip(arr, 0.0, 1.0)
 
 
-def create_scene(spec, cols, rows):
+def create_scene(spec, cols, rows, seed=None):
     """Create a built-in scene by name or load a custom `.py` scene file."""
     key = spec.strip().lower()
     if key in BUILTIN_SCENES:
-        return BUILTIN_SCENES[key](cols, rows)
+        return BUILTIN_SCENES[key](cols, rows, seed=seed)
     if os.path.exists(spec):
         sp = importlib.util.spec_from_file_location("user_ascii_scene", spec)
         mod = importlib.util.module_from_spec(sp)
         sp.loader.exec_module(mod)
-        return _CustomWrapper(mod, cols, rows)
+        return _CustomWrapper(mod, cols, rows, seed=seed)
     raise SystemExit(
         f"Bilinmeyen sahne '{spec}'. Hazir sahneler: {', '.join(BUILTIN_SCENES.keys())} "
         "veya gecerli bir .py sahne dosyasi verin."
