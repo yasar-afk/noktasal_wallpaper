@@ -273,6 +273,10 @@ class Glyphs:
 
         ramp, last = [], -1.0
         for i in order:
+            c = self.chars[i]
+            # Exclude horizontal bar glyphs from flat area ramp (prevents Venetian-blind stripes; kept in edge)
+            if c in "-=_~" and ramp:
+                continue
             if self.mean[i] - last > 0.02 or not ramp:
                 ramp.append(i)
                 last = self.mean[i]
@@ -555,7 +559,10 @@ def run_export(args):
                 small = frame.resize((cols, rows), Image.BOX)
                 arr = np.asarray(small, dtype=np.float32) / 255.0
 
-            lum = arr.max(axis=-1)
+            lum = (
+                0.28 * arr.max(axis=-1)
+                + 0.72 * (0.2126 * arr[..., 0] + 0.7152 * arr[..., 1] + 0.0722 * arr[..., 2])
+            )
             g = glyphs.pick(lum)
             col_bgr = apply_color_pipeline(arr, lum, theme=args.theme)
             compose_into_bgra(glyphs, g, col_bgr, surface.bgra)
@@ -747,7 +754,10 @@ def run_live(args):
                 small = frame.resize((cols, rows), Image.BOX)
                 arr = np.asarray(small, dtype=np.float32) / 255.0
 
-            lum = arr.max(axis=-1)
+            lum = (
+                0.28 * arr.max(axis=-1)
+                + 0.72 * (0.2126 * arr[..., 0] + 0.7152 * arr[..., 1] + 0.0722 * arr[..., 2])
+            )
             g = glyphs.pick(lum)
             col_bgr = apply_color_pipeline(arr, lum, theme=args.theme)
             compose_into_bgra(glyphs, g, col_bgr, surface.bgra, y_off=y_off, x_off=x_off)
