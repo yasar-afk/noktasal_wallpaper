@@ -610,12 +610,22 @@ def run_live(args):
 
     scene = None
     reader = None
+    tour_names = None
+    tour_idx = 0
+    per_scene_sec = float(args.seconds) if args.seconds else 15.0
     if args.scene:
         fps = args.fps or 24.0
-        scene = create_scene(args.scene, cols, rows, seed=args.seed)
-        real_name = getattr(scene, "picked_name", args.scene)
-        seed_info = f", seed={scene.seed}" if getattr(scene, "seed", None) is not None else ""
-        title_src = f"{real_name}{seed_info}"
+        if args.scene.strip().lower() == "all":
+            tour_names = list(BUILTIN_SCENES.keys())
+            first_name = tour_names[0]
+            scene = create_scene(first_name, cols, rows, seed=args.seed)
+            seed_info = f", seed={scene.seed}" if getattr(scene, "seed", None) is not None else ""
+            title_src = f"[1/{len(tour_names)}] {first_name}{seed_info}"
+        else:
+            scene = create_scene(args.scene, cols, rows, seed=args.seed)
+            real_name = getattr(scene, "picked_name", args.scene)
+            seed_info = f", seed={scene.seed}" if getattr(scene, "seed", None) is not None else ""
+            title_src = f"{real_name}{seed_info}"
     else:
         _, _, src_fps, _ = probe_video(args.input)
         fps = args.fps or src_fps
@@ -695,10 +705,13 @@ def run_live(args):
     win32gui.UpdateWindow(hwnd)
 
     t0 = time.perf_counter()
+    scene_t0 = t0
     prev_t = t0
     n = 0
     frame_interval = 1.0 / fps
     next_t = t0
+    if tour_names:
+        print(f"  [1/{len(tour_names)}] {tour_names[0]} ({per_scene_sec:.1f} sn, tema={args.theme}, scale={args.scale})")
 
     try:
         while running:
@@ -710,8 +723,23 @@ def run_live(args):
             dt = now - prev_t
             prev_t = now
 
+            if tour_names and (now - scene_t0) >= per_scene_sec:
+                tour_idx += 1
+                if tour_idx >= len(tour_names):
+                    running = False
+                    break
+                cur_name = tour_names[tour_idx]
+                scene = create_scene(cur_name, cols, rows, seed=args.seed)
+                scene_t0 = now
+                print(f"  [{tour_idx + 1}/{len(tour_names)}] {cur_name} ({per_scene_sec:.1f} sn, tema={args.theme}, scale={args.scale})")
+                if not host_hwnd:
+                    try:
+                        win32gui.SetWindowText(hwnd, f"Noktasal Wallpaper - [{tour_idx + 1}/{len(tour_names)}] {cur_name}")
+                    except Exception:
+                        pass
+
             if scene is not None:
-                arr = scene.render(now - t0, dt)
+                arr = scene.render(now - scene_t0, dt)
             else:
                 frame = reader.read()
                 if frame is None:
@@ -759,7 +787,7 @@ def run_live(args):
             else:
                 next_t = time.perf_counter()
 
-            if args.seconds and (time.perf_counter() - t0) >= args.seconds:
+            if (not tour_names) and args.seconds and (time.perf_counter() - t0) >= args.seconds:
                 running = False
     except KeyboardInterrupt:
         pass
@@ -900,7 +928,7 @@ def run_gui():
     tk.Button(row_v, text="Sec...", bg="#2d3748", fg="#ffffff", relief="flat", command=lambda: video_var.set(filedialog.askopenfilename(filetypes=[("Video", "*.mp4;*.mkv;*.avi;*.mov;*.webm")]) or video_var.get())).pack(side="left", padx=(6, 0))
 
     ttk.Radiobutton(frm, text="Hazir Canli Sahne", variable=mode_var, value="scene").pack(anchor="w")
-    ttk.Combobox(frm, textvariable=scene_var, values=["random"] + list(BUILTIN_SCENES.keys()), state="readonly").pack(fill="x", pady=(2, 8))
+    ttk.Combobox(frm, textvariable=scene_var, values=["all", "random"] + list(BUILTIN_SCENES.keys()), state="readonly").pack(fill="x", pady=(2, 8))
 
     ttk.Radiobutton(frm, text="Kendi Python Sahnen (.py)", variable=mode_var, value="custom").pack(anchor="w")
     row_c = ttk.Frame(frm)

@@ -93,10 +93,11 @@ echo   [22] Siber Yagmur                    (rain)
 echo   [23] Yildiz Alani                    (starfield)
 echo   [24] Rastgele Surpriz Sahne          (random)
 echo   [25] Kendi Python dosyam (.py)
+echo   [26] Hepsini sira sira dene          (23 sahne, 15'er sn, orijinal renk)
 echo   [0]  Ana menuye don
 echo.
 set "SAHNE_SEC="
-set /p "SAHNE_SEC=Sahne secin (0-25): "
+set /p "SAHNE_SEC=Sahne secin (0-26): "
 if errorlevel 1 goto MENU
 set "SAHNE_SEC=%SAHNE_SEC: =%"
 
@@ -126,6 +127,7 @@ if "%SAHNE_SEC%"=="22" set "SAHNE=rain" & goto SCENE_GO
 if "%SAHNE_SEC%"=="23" set "SAHNE=starfield" & goto SCENE_GO
 if "%SAHNE_SEC%"=="24" set "SAHNE=random" & goto SCENE_GO
 if "%SAHNE_SEC%"=="25" goto CUSTOM_SCENE
+if "%SAHNE_SEC%"=="26" goto SCENE_ALL_TOUR
 echo Gecersiz secim!
 ping -n 3 127.0.0.1 >nul
 goto SCENE_MODE
@@ -147,6 +149,44 @@ call :ASK_OPTIONS
 echo.
 echo Sahne baslatiliyor: %SAHNE%
 %PY% ascii_wallpaper.py --scene "%SAHNE%" --theme %TEMA% --scale %OLCEK% %MOD_FLAG%
+echo.
+pause
+goto MENU
+
+:SCENE_ALL_TOUR
+cls
+echo === TUM SAHNELERI SIRA ILE IZLE (23 SAHNE x 15 SN - ORIJINAL RENK) ===
+echo.
+echo Butun secenekler orijinal renkte ve sectigin ayni kalitede 15'er saniye izletilir.
+echo.
+echo Kalite secin (hepsi bu kalitede gosterilir):
+echo   [1] Ultra Yuksek Kalite / Cok Ince Detay (scale 0.75)
+echo   [2] Yuksek Kalite / Varsayilan           (scale 1.0)
+echo   [3] Orta Kalite / Dengeli                (scale 1.25)
+echo   [4] Hizli / Buyuk Nokta                  (scale 1.5)
+set "KSEC="
+set /p "KSEC=Kalite [2]: "
+if errorlevel 1 goto SCENE_MODE
+set "KSEC=%KSEC: =%"
+set "OLCEK=1.0"
+if "%KSEC%"=="1" set "OLCEK=0.75"
+if "%KSEC%"=="3" set "OLCEK=1.25"
+if "%KSEC%"=="4" set "OLCEK=1.5"
+echo.
+echo Nerede gosterilsin?
+echo   [1] Masaustu Duvar Kagidi (varsayilan)
+echo   [2] Normal Pencerede Onizle (ESC ile cik)
+set "MSEC="
+set /p "MSEC=Secim [1]: "
+if errorlevel 1 goto SCENE_MODE
+set "MSEC=%MSEC: =%"
+set "MOD_FLAG="
+if "%MSEC%"=="2" set "MOD_FLAG=--window"
+echo.
+echo [1/23] sakura'dan baslanarak tum sahneler 15'er sn orijinal renkte oynatiliyor...
+echo (Kalite olcegi: %OLCEK% | Tema: original | Cikmak icin Ctrl+C / Ctrl+Shift+Q / ESC)
+echo.
+%PY% ascii_wallpaper.py --scene all --theme original --scale %OLCEK% --seconds 15 %MOD_FLAG%
 echo.
 pause
 goto MENU
