@@ -829,7 +829,7 @@ class StarfieldScene:
 
 
 class SakuraScene:
-    """Wind-swaying fractal Sakura (cherry blossom) tree, falling petals, moon & fireflies."""
+    """Cyber-Zen Japanese Garden: swaying fractal Sakura tree, Torii gate, glowing lantern, misty mountains & pond reflection."""
 
     def __init__(self, cols, rows, seed=None):
         self.cols, self.rows = cols, rows
@@ -840,149 +840,199 @@ class SakuraScene:
         self.Y = Y.astype(np.float32)
         self.X = X.astype(np.float32)
 
-        # Mood: 0=Moonlit Rose Night, 1=Bioluminescent Twilight, 2=Golden Dusk Sakura
+        # Pond starts around 77%..82% of screen height
+        self.water_y = int(rows * float(rs.uniform(0.77, 0.82)))
+        land_h = max(1, self.water_y)
+
+        # Mood: 0=Moonlit Rose Night, 1=Bioluminescent Twilight, 2=Crimson Sunset Blossom
         mood = int(rs.randint(0, 3))
         if mood == 0:
-            sky_top, sky_bot = [0.02, 0.03, 0.09], [0.08, 0.05, 0.16]
-            self.bark_col = np.array([0.52, 0.30, 0.24], np.float32)
-            self.blossom_pal = np.array([[1.00, 0.35, 0.68], [1.00, 0.62, 0.82], [1.00, 0.90, 0.96]], np.float32)
-            hill_col = [0.04, 0.09, 0.08]
+            sky_top, sky_bot = [0.02, 0.03, 0.09], [0.11, 0.06, 0.20]
+            self.bark_col = np.array([0.46, 0.26, 0.22], np.float32)
+            self.blossom_pal = np.array([
+                [0.85, 0.24, 0.58], [1.00, 0.48, 0.78], [1.00, 0.82, 0.94], [1.00, 0.95, 0.98],
+            ], np.float32)
+            hill_col = [0.05, 0.08, 0.09]
+            torii_col = [0.68, 0.14, 0.16]
         elif mood == 1:
-            sky_top, sky_bot = [0.02, 0.04, 0.11], [0.05, 0.10, 0.20]
-            self.bark_col = np.array([0.46, 0.34, 0.44], np.float32)
-            self.blossom_pal = np.array([[0.96, 0.32, 0.84], [0.50, 0.82, 1.00], [1.00, 0.80, 0.98]], np.float32)
-            hill_col = [0.03, 0.08, 0.12]
+            sky_top, sky_bot = [0.02, 0.04, 0.11], [0.06, 0.13, 0.24]
+            self.bark_col = np.array([0.42, 0.32, 0.44], np.float32)
+            self.blossom_pal = np.array([
+                [0.82, 0.26, 0.76], [0.55, 0.82, 1.00], [1.00, 0.65, 0.92], [1.00, 0.90, 1.00],
+            ], np.float32)
+            hill_col = [0.04, 0.08, 0.12]
+            torii_col = [0.52, 0.18, 0.36]
         else:
-            sky_top, sky_bot = [0.05, 0.03, 0.11], [0.18, 0.07, 0.14]
-            self.bark_col = np.array([0.48, 0.26, 0.20], np.float32)
-            self.blossom_pal = np.array([[1.00, 0.45, 0.65], [1.00, 0.72, 0.78], [1.00, 0.94, 0.88]], np.float32)
-            hill_col = [0.06, 0.08, 0.07]
+            sky_top, sky_bot = [0.07, 0.03, 0.12], [0.24, 0.08, 0.16]
+            self.bark_col = np.array([0.44, 0.24, 0.18], np.float32)
+            self.blossom_pal = np.array([
+                [0.90, 0.28, 0.50], [1.00, 0.58, 0.74], [1.00, 0.86, 0.86], [1.00, 0.96, 0.92],
+            ], np.float32)
+            hill_col = [0.07, 0.07, 0.08]
+            torii_col = [0.76, 0.18, 0.15]
 
-        t_sky = self.Y / max(1, rows - 1)
+        t_sky = np.clip(self.Y / land_h, 0.0, 1.0)
         sky = (
             np.array(sky_top, np.float32) * (1.0 - t_sky)[..., None]
             + np.array(sky_bot, np.float32) * t_sky[..., None]
         )
         cloud = _value_noise(rows, cols, max(rows // 3, 4), seed=self.seed ^ 0x2A)
-        sky += cloud[..., None] * np.array([0.06, 0.04, 0.11], np.float32)
+        sky += cloud[..., None] * np.array([0.07, 0.05, 0.12], np.float32)
 
-        # Rolling grassy hill across bottom ~18%
-        hill_base = rows * float(rs.uniform(0.81, 0.87))
-        hill_amp = rows * float(rs.uniform(0.03, 0.07))
-        hill_ph = float(rs.uniform(0, 6.28))
-        hill_y = hill_base + hill_amp * np.sin(np.linspace(0, 3.2, cols, dtype=np.float32) + hill_ph)
-        self.hill_y = hill_y
+        # Distant misty mountain range silhouette behind tree & torii
+        mx_arr = np.linspace(0.0, 6.0, cols, dtype=np.float32)
+        m_ph1, m_ph2 = float(rs.uniform(0, 6.28)), float(rs.uniform(0, 6.28))
+        mtn_h = land_h * (0.14 + 0.12 * np.abs(np.sin(mx_arr * 0.85 + m_ph1)) + 0.06 * np.sin(mx_arr * 2.1 + m_ph2))
+        mtn_y = land_h - mtn_h
+        in_mtn = (self.Y >= mtn_y[None, :]) & (self.Y < land_h)
+        sky = np.where(in_mtn[..., None], np.array([0.09, 0.08, 0.17], np.float32), sky)
 
-        # Moon on opposite side of the tree
+        # Tree on one side, Moon + Torii + Stone Lantern balanced on the other!
         tree_side = float(rs.choice([-1.0, 1.0]))
-        trunk_x = cols * (0.5 + tree_side * float(rs.uniform(0.14, 0.22)))
-        trunk_y = float(hill_y[int(np.clip(trunk_x, 0, cols - 1))])
-        moon_x = cols * (0.5 - tree_side * float(rs.uniform(0.22, 0.30)))
-        moon_y = rows * float(rs.uniform(0.16, 0.30))
-        moon_rad = max(3.5, rows * float(rs.uniform(0.065, 0.095)))
+        moon_x = cols * (0.5 - tree_side * float(rs.uniform(0.18, 0.28)))
+        moon_y = land_h * float(rs.uniform(0.20, 0.36))
+        moon_rad = max(3.8, rows * float(rs.uniform(0.075, 0.105)))
         mr = np.sqrt(((self.X - moon_x) * 0.5) ** 2 + (self.Y - moon_y) ** 2)
-        sky += np.exp(-((mr / (moon_rad * 2.5)) ** 2))[..., None] * np.array([0.55, 0.65, 1.0], np.float32) * 0.32
+        sky += np.exp(-((mr / (moon_rad * 2.6)) ** 2))[..., None] * np.array([0.55, 0.65, 1.0], np.float32) * 0.34
         sky = np.where((mr < moon_rad)[..., None], np.array([1.0, 0.96, 0.90], np.float32), sky)
 
-        # Grass silhouette & fallen petal scatter on hill
-        in_hill = self.Y >= hill_y[None, :]
-        grass = np.array(hill_col, np.float32) + _value_noise(rows, cols, 4, seed=self.seed ^ 0x41)[..., None] * 0.06
-        fallen_ground = in_hill & (rs.rand(rows, cols) < 0.12)
-        grass = np.where(fallen_ground[..., None], self.blossom_pal[0] * 0.72, grass)
-        self.bg = np.where(in_hill[..., None], grass, sky)
+        # Sloping grassy bank on tree side + shoreline into pond
+        bank_base = land_h - rows * 0.02
+        slope = 0.5 - 0.5 * np.tanh((self.X[0] - cols * 0.52) / max(8.0, cols * 0.14) * (-tree_side))
+        bank_y = bank_base - slope * (rows * float(rs.uniform(0.05, 0.09)))
+        in_bank = (self.Y >= bank_y[None, :]) & (self.Y < land_h)
+        grass = np.array(hill_col, np.float32) + _value_noise(rows, cols, 4, seed=self.seed ^ 0x41)[..., None] * 0.05
+        fallen_ground = in_bank & (rs.rand(rows, cols) < 0.14)
+        grass = np.where(fallen_ground[..., None], self.blossom_pal[1] * 0.72, grass)
+        upper = np.where(in_bank[..., None], grass, sky)
 
-        # Twinkling stars in upper sky
-        self.stars = (rs.rand(rows, cols) > 0.978) & (~in_hill) & (self.Y < rows * 0.70)
+        # Traditional Japanese Torii Gate standing on opposite shore / shallow water
+        tx = cols * (0.5 - tree_side * float(rs.uniform(0.20, 0.28)))
+        tw_half = max(6.0, cols * 0.045)
+        th = max(8.0, land_h * 0.24)
+        ty_bot = float(land_h)
+        ty_top = ty_bot - th
+        # Two pillars + kasagi top curved roof + nuki lower beam
+        pillar_l = (np.abs(self.X - (tx - tw_half)) <= 1.1) & (self.Y >= ty_top + 1.5) & (self.Y <= ty_bot)
+        pillar_r = (np.abs(self.X - (tx + tw_half)) <= 1.1) & (self.Y >= ty_top + 1.5) & (self.Y <= ty_bot)
+        roof_curve = ty_top + 0.8 - 1.2 * ((self.X - tx) / (tw_half * 1.45)) ** 2
+        kasagi = (np.abs(self.X - tx) <= tw_half * 1.45) & (np.abs(self.Y - roof_curve) <= 0.9)
+        nuki = (np.abs(self.X - tx) <= tw_half * 1.18) & (np.abs(self.Y - (ty_top + th * 0.26)) <= 0.7)
+        torii_mask = (pillar_l | pillar_r | kasagi | nuki) & (self.Y < land_h)
+        upper = np.where(torii_mask[..., None], np.array(torii_col, np.float32), upper)
+
+        # Glowing stone lantern (Toro) near the base of the tree
+        lx = cols * (0.5 + tree_side * float(rs.uniform(0.03, 0.08)))
+        ly = float(bank_y[int(np.clip(lx, 0, cols - 1))]) - 2.0
+        l_post = (np.abs(self.X - lx) <= 0.9) & (self.Y >= ly) & (self.Y <= land_h)
+        l_roof = (np.abs(self.X - lx) <= 2.4) & (np.abs(self.Y - (ly - 1.2)) <= 0.6)
+        upper = np.where((l_post | l_roof)[..., None], np.array([0.28, 0.28, 0.34], np.float32), upper)
+        self.lantern_x, self.lantern_y = lx, ly - 0.3
+        self.lantern_dist = np.sqrt(((self.X - self.lantern_x) * 0.5) ** 2 + (self.Y - self.lantern_y) ** 2)
+
+        self.bg_upper = upper
+        self.stars = (rs.rand(rows, cols) > 0.978) & (self.Y < land_h * 0.68) & (~in_mtn) & (~in_bank)
         self.star_ph = rs.uniform(0, 6.28, (rows, cols)).astype(np.float32)
 
-        # Recursive fractal Sakura tree skeleton
+        # Recursive fractal Sakura tree skeleton with wider graceful canopy
+        trunk_x = cols * (0.5 + tree_side * float(rs.uniform(0.16, 0.25)))
+        trunk_y = float(bank_y[int(np.clip(trunk_x, 0, cols - 1))])
         self.nodes = []
-        lean = -tree_side * float(rs.uniform(0.08, 0.22))
-        trunk_len = rows * float(rs.uniform(0.24, 0.30))
+        lean = -tree_side * float(rs.uniform(0.12, 0.28))
+        trunk_len = land_h * float(rs.uniform(0.28, 0.35))
 
         def grow(p_idx, angle, length, depth, max_depth=6):
             idx = len(self.nodes)
             self.nodes.append((p_idx, angle, length, depth, float(rs.uniform(0, 6.28))))
-            if depth >= max_depth or length < 2.0:
+            if depth >= max_depth or length < 1.9:
                 return
-            n_sub = 3 if (depth in (1, 2) and rs.rand() < 0.55) else 2
-            spread = float(rs.uniform(0.38, 0.58))
+            n_sub = 3 if (depth in (1, 2) and rs.rand() < 0.60) else 2
+            spread = float(rs.uniform(0.40, 0.62))
             for k in range(n_sub):
                 if n_sub == 2:
                     da = (-spread if k == 0 else spread) + float(rs.uniform(-0.14, 0.14))
                 else:
                     da = (-spread * 1.1 if k == 0 else (0.0 if k == 1 else spread * 1.1)) + float(rs.uniform(-0.10, 0.10))
-                child_len = length * float(rs.uniform(0.66, 0.78))
+                child_len = length * float(rs.uniform(0.66, 0.77))
                 grow(idx, angle + da, child_len, depth + 1, max_depth)
 
         grow(-1, np.pi * 0.5 + lean, trunk_len, 0, max_depth=6)
         self.trunk_x = trunk_x
         self.trunk_y = trunk_y
 
-        # Lush blossom clouds attached to branches (depth >= 3)
+        # Multi-depth blossom canopy clouds (layered shadow -> rose -> bright highlight)
         self.tip_indices = [i for i, n in enumerate(self.nodes) if n[3] >= 3]
         self.tip_col_idx = rs.randint(0, len(self.blossom_pal), len(self.tip_indices))
-        # Soft round canopy puffs (radius ~4x2 in 1:2 cell coordinates)
         offsets = []
         for oy in range(-2, 3):
-            for ox in range(-4, 5):
-                d = ((ox * 0.5) ** 2 + oy ** 2) ** 0.5
-                if d <= 2.3:
-                    offsets.append((ox, oy, max(0.35, 1.0 - d / 2.6)))
+            for ox in range(-5, 6):
+                d = ((ox * 0.45) ** 2 + oy ** 2) ** 0.5
+                if d <= 2.35:
+                    offsets.append((ox, oy, max(0.40, 1.0 - d / 2.6)))
         self.blossom_offsets = offsets
 
-        # Falling sakura petals in curl-like wind
-        n_petals = max(70, cols // 3)
+        # Drifting sakura petals
+        n_petals = max(85, cols // 3)
         self.pet_x = rs.uniform(0, cols, n_petals).astype(np.float32)
-        self.pet_y = rs.uniform(0, rows * 0.9, n_petals).astype(np.float32)
+        self.pet_y = rs.uniform(0, land_h, n_petals).astype(np.float32)
         self.pet_vy = rs.uniform(4.0, 9.5, n_petals).astype(np.float32)
         self.pet_ph = rs.uniform(0, 6.28, n_petals).astype(np.float32)
-        self.pet_col = self.blossom_pal[rs.randint(0, len(self.blossom_pal), n_petals)]
-        self.wind_dir = -tree_side * float(rs.uniform(3.5, 7.5))
+        self.pet_col = self.blossom_pal[rs.randint(1, len(self.blossom_pal), n_petals)]
+        self.wind_dir = -tree_side * float(rs.uniform(4.0, 8.0))
 
-        # Golden fireflies near ground
-        n_ff = max(18, cols // 16)
+        # Golden fireflies near pond & bank
+        n_ff = max(20, cols // 15)
         self.ff_x = rs.uniform(cols * 0.1, cols * 0.9, n_ff).astype(np.float32)
-        self.ff_y = rs.uniform(rows * 0.55, rows * 0.92, n_ff).astype(np.float32)
+        self.ff_y = rs.uniform(land_h * 0.60, land_h * 0.98, n_ff).astype(np.float32)
         self.ff_ph = rs.uniform(0, 6.28, n_ff).astype(np.float32)
 
     def render(self, t, dt):
-        frame = self.bg.copy()
+        frame = self.bg_upper.copy()
+        land_h = self.water_y
+
         tw = (0.45 + 0.55 * np.sin(t * 2.2 + self.star_ph)) * self.stars
         frame += tw[..., None] * np.array([0.88, 0.92, 1.0], np.float32)
 
-        # Compute live swaying branch endpoints (0.3ms in pure Python for ~180 nodes)
+        # Warm flickering stone lantern bloom
+        l_flick = 0.88 + 0.12 * np.sin(t * 6.5)
+        l_glow = np.exp(-((self.lantern_dist / 4.2) ** 2)) * l_flick * (self.Y < land_h)
+        l_core = (self.lantern_dist < 1.1) & (self.Y < land_h)
+        frame += l_glow[..., None] * np.array([1.0, 0.62, 0.18], np.float32) * 0.55
+        frame = np.where(l_core[..., None], np.array([1.0, 0.92, 0.65], np.float32), frame)
+
+        # Live swaying fractal branches
         pts = []
-        gust = 0.045 * np.sin(t * 1.15) + 0.025 * np.sin(t * 2.4)
+        gust = 0.042 * np.sin(t * 1.1) + 0.024 * np.sin(t * 2.3)
         for p_idx, ang, length, depth, ph in self.nodes:
             x0, y0 = (self.trunk_x, self.trunk_y) if p_idx < 0 else (pts[p_idx][2], pts[p_idx][3])
-            sway = (gust + 0.028 * np.sin(t * 1.9 + ph)) * (depth / 6.0)
+            sway = (gust + 0.026 * np.sin(t * 1.85 + ph)) * (depth / 6.0)
             a = ang + sway
-            x1 = x0 + np.cos(a) * length * 2.0  # 2.0 compensates for 4x8 cell aspect ratio
+            x1 = x0 + np.cos(a) * length * 2.0
             y1 = y0 - np.sin(a) * length
             pts.append((x0, y0, x1, y1, depth))
 
-        arr = np.array(pts, dtype=np.float32)  # (N, 5)
+        arr = np.array(pts, dtype=np.float32)
         s = np.linspace(0.0, 1.0, 12, dtype=np.float32)[None, :]
         xs = np.round(arr[:, 0:1] + (arr[:, 2:3] - arr[:, 0:1]) * s).astype(np.int32)
         ys = np.round(arr[:, 1:2] + (arr[:, 3:4] - arr[:, 1:2]) * s).astype(np.int32)
         depths = arr[:, 4]
 
-        # Thicker trunk & lower limbs
-        thick = depths <= 2
-        if thick.any():
-            for dx in (-1, 0, 1):
-                tx = xs[thick] + dx
-                ty = ys[thick]
-                ok = (tx >= 0) & (tx < self.cols) & (ty >= 0) & (ty < self.rows)
-                frame[ty[ok], tx[ok]] = self.bark_col
-        thin = ~thick
+        # Tapering trunk & branches
+        for d_max, rad_x, col_mul in [(1, (-2, -1, 0, 1, 2), 1.0), (2, (-1, 0, 1), 0.95)]:
+            m = (depths == d_max) if d_max == 2 else (depths <= 1)
+            if m.any():
+                for dx in rad_x:
+                    tx = xs[m] + dx
+                    ty = ys[m]
+                    ok = (tx >= 0) & (tx < self.cols) & (ty >= 0) & (ty < land_h)
+                    frame[ty[ok], tx[ok]] = self.bark_col * col_mul
+        thin = depths >= 3
         if thin.any():
             tx, ty = xs[thin], ys[thin]
-            ok = (tx >= 0) & (tx < self.cols) & (ty >= 0) & (ty < self.rows)
-            frame[ty[ok], tx[ok]] = self.bark_col * 0.9
+            ok = (tx >= 0) & (tx < self.cols) & (ty >= 0) & (ty < land_h)
+            frame[ty[ok], tx[ok]] = self.bark_col * 0.88
 
-        # Draw swaying lush sakura blossom clouds around branches
+        # Swaying layered Sakura blossom clouds
         if self.tip_indices:
             tip_x = arr[self.tip_indices, 2].astype(np.int32)
             tip_y = arr[self.tip_indices, 3].astype(np.int32)
@@ -990,28 +1040,45 @@ class SakuraScene:
             for ox, oy, w_fade in self.blossom_offsets:
                 bx = tip_x + ox
                 by = tip_y + oy
-                ok = (bx >= 0) & (bx < self.cols) & (by >= 0) & (by < self.rows)
+                ok = (bx >= 0) & (bx < self.cols) & (by >= 0) & (by < land_h)
                 if ok.any():
                     frame[by[ok], bx[ok]] = np.maximum(frame[by[ok], bx[ok]], bcols[ok] * w_fade)
 
-        # Drifting falling petals
+        # Drifting petals
         step = max(0.001, min(dt, 0.1))
         self.pet_x = (self.pet_x + (self.wind_dir + 2.8 * np.sin(t * 1.8 + self.pet_ph)) * step) % self.cols
         self.pet_y = self.pet_y + self.pet_vy * step
-        respawn = self.pet_y >= self.rows * 0.95
+        respawn = self.pet_y >= land_h - 1
         if respawn.any() and self.tip_indices:
             pick_t = self.rs.randint(0, len(self.tip_indices), int(respawn.sum()))
-            self.pet_x[respawn] = (arr[self.tip_indices, 2][pick_t] + self.rs.uniform(-3, 3, len(pick_t))) % self.cols
-            self.pet_y[respawn] = np.clip(arr[self.tip_indices, 3][pick_t], 0, self.rows - 2)
+            self.pet_x[respawn] = (arr[self.tip_indices, 2][pick_t] + self.rs.uniform(-4, 4, len(pick_t))) % self.cols
+            self.pet_y[respawn] = np.clip(arr[self.tip_indices, 3][pick_t], 0, land_h - 2)
         px = np.clip(self.pet_x.astype(np.int32), 0, self.cols - 1)
-        py = np.clip(self.pet_y.astype(np.int32), 0, self.rows - 1)
+        py = np.clip(self.pet_y.astype(np.int32), 0, land_h - 1)
         frame[py, px] = np.maximum(frame[py, px], self.pet_col)
 
-        # Blinking fireflies
+        # Fireflies
         fx = np.clip((self.ff_x + 2.0 * np.sin(t * 0.9 + self.ff_ph)).astype(np.int32), 0, self.cols - 1)
-        fy = np.clip((self.ff_y + 1.2 * np.cos(t * 1.3 + self.ff_ph)).astype(np.int32), 0, self.rows - 1)
+        fy = np.clip((self.ff_y + 1.2 * np.cos(t * 1.3 + self.ff_ph)).astype(np.int32), 0, land_h - 1)
         glow = np.clip(0.35 + 0.65 * np.sin(t * 3.0 + self.ff_ph), 0.0, 1.0)[:, None]
-        frame[fy, fx] = np.maximum(frame[fy, fx], glow * np.array([0.85, 1.0, 0.35], np.float32))
+        frame[fy, fx] = np.maximum(frame[fy, fx], glow * np.array([0.88, 1.0, 0.35], np.float32))
+
+        # Pond reflection in bottom ~20% mirroring moon, sakura blossoms, torii & lantern
+        wh = self.rows - land_h
+        if wh > 0:
+            src_y = np.clip(land_h - 1 - np.arange(wh) * 2, 0, land_h - 1)
+            refl = frame[src_y].copy()
+            wy = np.arange(wh, dtype=np.float32)[:, None]
+            wx = np.arange(self.cols, dtype=np.float32)[None, :]
+            shift = np.round(np.sin(wy * 0.95 - t * 3.8 + wx * 0.10) * 1.4).astype(np.int32)
+            col_idx = (np.arange(self.cols)[None, :] + shift) % self.cols
+            refl = refl[np.arange(wh)[:, None], col_idx]
+            ripple = 0.58 + 0.28 * np.sin(wy * 1.4 - t * 4.2)
+            frame[land_h:] = np.clip(
+                refl * ripple[..., None] * 0.72 + np.array([0.03, 0.05, 0.12], np.float32),
+                0.0, 1.0,
+            )
+
         return np.clip(frame, 0.0, 1.0)
 
 
@@ -1304,8 +1371,366 @@ class DNAScene:
         return np.clip(rgb, 0.0, 1.0)
 
 
+class JellyfishScene:
+    """Bioluminescent abyssal jellyfish pulsing and trailing glowing tentacles."""
+
+    def __init__(self, cols, rows, seed=None):
+        self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
+        y, x = np.mgrid[0:rows, 0:cols]
+        self.aspect = (cols / max(1, rows)) * 0.5
+        self.nx = ((x.astype(np.float32) / max(1, cols - 1)) * 2.0 - 1.0) * self.aspect
+        self.ny = (y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0
+
+        # Deep abyssal water gradient
+        t_y = (y.astype(np.float32) / max(1, rows - 1))[..., None]
+        self.bg = (
+            np.array([0.02, 0.06, 0.14], np.float32) * (1.0 - t_y)
+            + np.array([0.01, 0.02, 0.06], np.float32) * t_y
+        )
+
+        # Drifting plankton dust
+        n_pl = max(80, cols // 3)
+        self.pl_x = rs.uniform(0, cols, n_pl).astype(np.float32)
+        self.pl_y = rs.uniform(0, rows, n_pl).astype(np.float32)
+        self.pl_ph = rs.uniform(0, 6.28, n_pl).astype(np.float32)
+
+        # 3–4 bioluminescent jellyfish at varying depths/scales
+        pals = [
+            ([0.15, 0.92, 1.00], [0.92, 0.25, 0.88]),
+            ([0.38, 1.00, 0.78], [0.42, 0.55, 1.00]),
+            ([1.00, 0.42, 0.78], [1.00, 0.82, 0.35]),
+        ]
+        n_j = int(rs.randint(3, 5))
+        self.jellies = []
+        for i in range(n_j):
+            p = pals[int(rs.randint(0, len(pals)))]
+            self.jellies.append({
+                "x0": float(rs.uniform(-self.aspect * 0.65, self.aspect * 0.65)),
+                "y0": float(rs.uniform(-0.45, 0.45)),
+                "scale": float(rs.uniform(0.14, 0.26)),
+                "phase": float(rs.uniform(0, 6.28)),
+                "spd": float(rs.uniform(1.4, 2.2)),
+                "tilt": float(rs.uniform(-0.28, 0.28)),
+                "c_bell": np.array(p[0], np.float32),
+                "c_tent": np.array(p[1], np.float32),
+            })
+
+    def render(self, t, dt):
+        frame = self.bg.copy()
+
+        # Plankton twinkle
+        px = np.clip((self.pl_x + 2.5 * np.sin(t * 0.4 + self.pl_ph)).astype(np.int32), 0, self.cols - 1)
+        py = np.clip(((self.pl_y - t * 1.2) % self.rows).astype(np.int32), 0, self.rows - 1)
+        pl_g = (0.3 + 0.5 * np.sin(t * 2.0 + self.pl_ph))[:, None]
+        frame[py, px] = np.maximum(frame[py, px], pl_g * np.array([0.25, 0.75, 0.95], np.float32))
+
+        for j in self.jellies:
+            pulse = np.sin(t * j["spd"] + j["phase"])
+            # Swimming trajectory (surges upward on contraction!)
+            jx = j["x0"] + 0.14 * np.sin(t * 0.35 + j["phase"])
+            jy = ((j["y0"] - t * 0.08 * j["spd"] + 0.04 * pulse + 1.2) % 2.4) - 1.2
+            sc = j["scale"] * (1.0 + 0.16 * pulse)
+            ct, st = np.cos(j["tilt"]), np.sin(j["tilt"])
+            dx = (self.nx - jx) * ct - (self.ny - jy) * st
+            dy = (self.nx - jx) * st + (self.ny - jy) * ct
+
+            # Bell umbrella dome (upper half of ellipse with glowing rim & radial ribs)
+            ell_r = np.sqrt((dx / sc) ** 2 + (dy / (sc * 0.72)) ** 2)
+            in_dome = (dy <= 0.04 * sc) & (ell_r <= 1.15)
+            rim = np.exp(-(((ell_r - 0.92) / 0.14) ** 2)) * in_dome
+            ribs = (0.55 + 0.45 * np.cos(np.arctan2(dy, dx) * 8.0)) * np.exp(-((ell_r - 0.55) / 0.42) ** 2) * in_dome
+            bell_int = np.clip(rim * 0.95 + ribs * 0.65, 0.0, 1.0)
+            frame += bell_int[..., None] * j["c_bell"]
+
+            # Trailing sinuous tentacles
+            n_tents = 6
+            s_t = np.linspace(0.0, 1.0, 22, dtype=np.float32)
+            for k in range(n_tents):
+                off = ((k / max(1, n_tents - 1)) - 0.5) * sc * 1.45
+                wave = 0.05 * sc * 3.0 * np.sin(s_t * 7.5 - t * j["spd"] * 1.4 + k * 0.9 + j["phase"])
+                tx_l = off + wave * (0.4 + s_t)
+                ty_l = s_t * sc * 2.5
+                # Rotate back into screen space
+                wx = jx + tx_l * ct + ty_l * st
+                wy = jy - tx_l * st + ty_l * ct
+                gx = ((wx / self.aspect + 1.0) * 0.5) * (self.cols - 1)
+                gy = ((wy + 1.0) * 0.5) * (self.rows - 1)
+                ok = (gx >= 0) & (gx < self.cols) & (gy >= 0) & (gy < self.rows)
+                if ok.any():
+                    fade = (1.0 - s_t[ok]) ** 0.85
+                    ix, iy = gx[ok].astype(np.int32), gy[ok].astype(np.int32)
+                    frame[iy, ix] = np.maximum(frame[iy, ix], fade[:, None] * j["c_tent"])
+
+        return np.clip(frame, 0.0, 1.0)
+
+
+class KoiScene:
+    """Tranquil Japanese Koi pond: undulating swimming Koi fish, lily pads, blossoms & raindrop ripples."""
+
+    def __init__(self, cols, rows, seed=None):
+        self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
+        self.rs = rs
+        y, x = np.mgrid[0:rows, 0:cols]
+        self.Y, self.X = y.astype(np.float32), x.astype(np.float32)
+
+        # Deep teal/jade water + underwater caustic noise
+        self.caustic_noise = _value_noise(rows, cols, max(rows // 4, 3), seed=self.seed ^ 0x33)
+        self.water_base = np.zeros((rows, cols, 3), np.float32)
+        self.water_base[..., 0] = 0.03
+        self.water_base[..., 1] = 0.11 + self.caustic_noise * 0.08
+        self.water_base[..., 2] = 0.16 + self.caustic_noise * 0.11
+
+        # Floating lotus lily pads (static gentle bobbing)
+        n_pads = int(rs.randint(5, 9))
+        self.pads = []
+        for _ in range(n_pads):
+            self.pads.append((
+                float(rs.uniform(cols * 0.1, cols * 0.9)),
+                float(rs.uniform(rows * 0.12, rows * 0.88)),
+                float(rs.uniform(3.2, 5.8)),
+                bool(rs.rand() < 0.45),
+                float(rs.uniform(0, 6.28)),
+            ))
+
+        # Swimming Koi fish (5–8 fish with undulating spines)
+        koi_pals = [
+            ([1.00, 0.96, 0.92], [1.00, 0.28, 0.12]),  # Kohaku (white & red)
+            ([1.00, 0.78, 0.18], [1.00, 0.45, 0.08]),  # Yamabuki Ogon (gold)
+            ([1.00, 0.35, 0.15], [0.95, 0.95, 0.98]),  # Hi Utsuri / reverse
+        ]
+        n_koi = int(rs.randint(5, 8))
+        self.fish = []
+        for _ in range(n_koi):
+            kp = koi_pals[int(rs.randint(0, len(koi_pals)))]
+            ang = float(rs.uniform(0, 2 * np.pi))
+            self.fish.append({
+                "x": float(rs.uniform(0, cols)),
+                "y": float(rs.uniform(0, rows)),
+                "ang": ang,
+                "spd": float(rs.uniform(8.0, 15.0)),
+                "turn": float(rs.uniform(-0.35, 0.35)),
+                "size": float(rs.uniform(0.9, 1.35)),
+                "phase": float(rs.uniform(0, 6.28)),
+                "c1": np.array(kp[0], np.float32),
+                "c2": np.array(kp[1], np.float32),
+            })
+
+        self.ripples = []
+        self.next_rip = 0.2
+
+    def render(self, t, dt):
+        frame = self.water_base.copy()
+        caustic = 0.5 + 0.5 * np.sin(self.caustic_noise * 12.0 + t * 1.4)
+        frame[..., 1] += caustic * 0.06
+        frame[..., 2] += caustic * 0.08
+
+        # Expanding concentric water ripples
+        if t >= self.next_rip:
+            self.ripples.append((
+                t,
+                float(self.rs.uniform(self.cols * 0.1, self.cols * 0.9)),
+                float(self.rs.uniform(self.rows * 0.1, self.rows * 0.9)),
+            ))
+            self.next_rip = t + float(self.rs.uniform(0.6, 1.5))
+
+        alive = []
+        for t0, rx, ry in self.ripples:
+            age = t - t0
+            if age > 2.4:
+                continue
+            alive.append((t0, rx, ry))
+            dist = np.sqrt(((self.X - rx) * 0.5) ** 2 + (self.Y - ry) ** 2)
+            ring_r = age * 14.0
+            ring = np.exp(-(((dist - ring_r) / 1.1) ** 2)) * max(0.0, 1.0 - age / 2.4)
+            frame += ring[..., None] * np.array([0.35, 0.72, 0.88], np.float32) * 0.65
+        self.ripples = alive
+
+        # Swimming Koi fish (drawn before lily pads so fish can swim underneath!)
+        step = max(0.001, min(dt, 0.1))
+        for f in self.fish:
+            f["ang"] += (f["turn"] + 0.45 * np.sin(t * 0.6 + f["phase"])) * step
+            f["x"] = (f["x"] + np.cos(f["ang"]) * f["spd"] * 2.0 * step) % self.cols
+            f["y"] = (f["y"] + np.sin(f["ang"]) * f["spd"] * step) % self.rows
+
+            # Draw 12 undulating spine segments (head widest -> tail narrow)
+            ca, sa = np.cos(f["ang"]), np.sin(f["ang"])
+            nx_perp, ny_perp = -sa, ca
+            for seg in range(12):
+                s_norm = seg / 11.0
+                wiggle = np.sin(t * 6.5 - seg * 0.55 + f["phase"]) * (0.4 + s_norm * 1.4)
+                back = seg * 1.05 * f["size"]
+                sx = f["x"] - ca * back * 2.0 + nx_perp * wiggle * 2.0
+                sy = f["y"] - sa * back + ny_perp * wiggle
+                rad = (1.8 if seg in (1, 2, 3) else (1.2 if seg < 8 else 0.7)) * f["size"]
+                col = f["c2"] if (seg in (2, 3, 6, 7)) else f["c1"]
+                for oy in range(-1, 2):
+                    for ox in range(-2, 3):
+                        if (ox * 0.5) ** 2 + oy ** 2 <= rad ** 2:
+                            ix = int(round(sx + ox)) % self.cols
+                            iy = int(round(sy + oy)) % self.rows
+                            frame[iy, ix] = col
+
+        # Lily pads + lotus flowers on water surface
+        for lx, ly, rad, has_flower, notch_ang in self.pads:
+            dx = (self.X - lx) * 0.5
+            dy = self.Y - ly
+            dist = np.sqrt(dx * dx + dy * dy)
+            ang = np.arctan2(dy, dx)
+            notch = np.abs(((ang - notch_ang + np.pi) % (2 * np.pi)) - np.pi) > 0.35
+            pad_mask = (dist <= rad) & notch
+            pad_col = np.where(
+                (dist > rad - 0.8)[..., None],
+                np.array([0.22, 0.62, 0.34], np.float32),
+                np.array([0.12, 0.44, 0.24], np.float32),
+            )
+            frame = np.where(pad_mask[..., None], pad_col, frame)
+            if has_flower:
+                fl = dist <= rad * 0.38
+                frame = np.where(fl[..., None], np.array([1.0, 0.62, 0.82], np.float32), frame)
+
+        return np.clip(frame, 0.0, 1.0)
+
+
+class FractalScene:
+    """Real-time morphing Julia Set fractal orbiting the Mandelbrot cardioid in neon palettes."""
+
+    def __init__(self, cols, rows, seed=None):
+        self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
+        y, x = np.mgrid[0:rows, 0:cols]
+        aspect = (cols / max(1, rows)) * 0.5
+        zx = ((x.astype(np.float32) / max(1, cols - 1)) * 2.0 - 1.0) * aspect * 1.15
+        zy = ((y.astype(np.float32) / max(1, rows - 1)) * 2.0 - 1.0) * 1.15
+        self.z0 = (zx + 1j * zy).astype(np.complex64)
+        self.phase0 = float(rs.uniform(0, 6.28))
+        self.hue0 = float(rs.uniform(0, 6.28))
+        self.radius = float(rs.uniform(0.768, 0.788))
+        self.orbit_spd = float(rs.uniform(0.22, 0.36)) * float(rs.choice([-1.0, 1.0]))
+
+    def render(self, t, dt):
+        ang = self.phase0 + t * self.orbit_spd
+        c = np.complex64(self.radius * np.cos(ang) + 1j * self.radius * np.sin(ang))
+        z = self.z0.copy()
+        smooth = np.zeros(z.shape, np.float32)
+        active = np.ones(z.shape, dtype=bool)
+        for _ in range(24):
+            z[active] = z[active] * z[active] + c
+            mag2 = z.real * z.real + z.imag * z.imag
+            escaped = active & (mag2 > 64.0)
+            if escaped.any():
+                # Continuous smooth iteration count for crisp fractal filigree
+                nu = np.log2(np.log2(np.maximum(mag2[escaped], 2.0)))
+                smooth[escaped] += np.clip(1.0 - nu, 0.0, 1.0)
+                active &= ~escaped
+            smooth[active] += 1.0
+
+        norm = np.clip(smooth / 24.0, 0.0, 1.0)
+        # Sharp glowing filaments along the boundary; interior & far exterior stay dark
+        edge = (np.clip(np.sin(norm * np.pi), 0.0, 1.0) ** 1.3) * (norm > 0.06)
+        hue = norm * 9.5 + self.hue0 + t * 0.3
+        r = (0.5 + 0.5 * np.sin(hue)) * edge
+        g = (0.5 + 0.5 * np.sin(hue + 2.1)) * edge
+        b = (0.5 + 0.5 * np.sin(hue + 4.2)) * edge
+        return np.clip(np.stack([r, g, b], axis=-1), 0.0, 1.0)
+
+
+class AuroraScene:
+    """Arctic Northern Lights: sweeping multi-curtain Aurora Borealis, pine ridge & glacial lake mirror."""
+
+    def __init__(self, cols, rows, seed=None):
+        self.cols, self.rows = cols, rows
+        rs, self.seed = _make_rng(seed)
+        y, x = np.mgrid[0:rows, 0:cols]
+        self.Y, self.X = y.astype(np.float32), x.astype(np.float32)
+        self.nx = (self.X / max(1, cols - 1)) * 2.0 - 1.0
+
+        self.lake_y = int(rows * float(rs.uniform(0.74, 0.80)))
+        sky_h = max(1, self.lake_y)
+        self.ny = (self.Y / sky_h)
+
+        # Deep Arctic night sky
+        self.sky_bg = (
+            np.array([0.02, 0.04, 0.10], np.float32) * (1.0 - np.clip(self.ny, 0, 1))[..., None]
+            + np.array([0.05, 0.10, 0.20], np.float32) * np.clip(self.ny, 0, 1)[..., None]
+        )
+        self.stars = (rs.rand(rows, cols) > 0.976) & (self.Y < sky_h * 0.75)
+        self.star_ph = rs.uniform(0, 6.28, (rows, cols)).astype(np.float32)
+
+        # Jagged snow-capped mountain silhouette + jagged pine tree shoreline
+        mx = np.linspace(0, 7.5, cols, dtype=np.float32)
+        ph1, ph2 = float(rs.uniform(0, 6.28)), float(rs.uniform(0, 6.28))
+        m_h = sky_h * (0.14 + 0.15 * np.abs(np.sin(mx * 0.75 + ph1)) + 0.07 * np.abs(np.sin(mx * 2.4 + ph2)))
+        m_top = sky_h - m_h
+        self.in_mtn = (self.Y >= m_top[None, :]) & (self.Y < sky_h)
+        snow_cap = self.in_mtn & (self.Y < m_top[None, :] + 2.2)
+
+        # Pine silhouette along shoreline
+        pine_h = rs.randint(2, max(4, int(sky_h * 0.11)), cols) * (rs.rand(cols) < 0.75)
+        pine_top = sky_h - pine_h
+        self.in_pine = (self.Y >= pine_top[None, :]) & (self.Y < sky_h)
+
+        self.terrain_mask = self.in_mtn | self.in_pine
+        self.terrain_col = np.where(
+            self.in_pine[..., None],
+            np.array([0.03, 0.06, 0.07], np.float32),
+            np.where(snow_cap[..., None], np.array([0.42, 0.56, 0.72], np.float32), np.array([0.07, 0.10, 0.18], np.float32)),
+        )
+
+        self.noise_c = _value_noise(rows, cols, max(rows // 4, 3), seed=self.seed ^ 0x88)
+        self.curtain_ph = float(rs.uniform(0, 6.28))
+        pal_id = int(rs.randint(0, 3))
+        if pal_id == 0:  # Classic Emerald + Violet
+            self.c_low = np.array([0.12, 1.00, 0.55], np.float32)
+            self.c_high = np.array([0.65, 0.25, 0.95], np.float32)
+        elif pal_id == 1:  # Arctic Cyan + Magenta
+            self.c_low = np.array([0.10, 0.95, 0.92], np.float32)
+            self.c_high = np.array([0.98, 0.28, 0.75], np.float32)
+        else:  # Solar Storm Green + Gold
+            self.c_low = np.array([0.25, 1.00, 0.45], np.float32)
+            self.c_high = np.array([1.00, 0.65, 0.30], np.float32)
+
+    def render(self, t, dt):
+        sky_h = self.lake_y
+        frame = self.sky_bg.copy()
+        tw = (0.45 + 0.55 * np.sin(t * 2.4 + self.star_ph)) * self.stars
+        frame += tw[..., None] * np.array([0.9, 0.95, 1.0], np.float32)
+
+        # Two sweeping vertical-ray Aurora curtains
+        for k, (freq, spd, cy0) in enumerate([(2.6, 0.45, 0.38), (4.1, -0.35, 0.52)]):
+            ribbon_y = cy0 + 0.14 * np.sin(self.nx * freq + t * spd + self.curtain_ph + k)
+            # Curtains stretch upward from ribbon_y (asymmetric vertical glow!)
+            dy = ribbon_y - self.ny
+            up_glow = np.where(dy >= 0, np.exp(-dy * 4.5), np.exp(dy * 18.0))
+            rays = 0.55 + 0.45 * np.sin(self.nx * 18.0 + t * (1.2 - 0.3 * k) + self.noise_c * 6.0)
+            intensity = up_glow * rays * (self.Y < sky_h) * (0.75 if k == 0 else 0.55)
+            h_mix = np.clip(dy * 2.8, 0.0, 1.0)[..., None]
+            col = self.c_low * (1.0 - h_mix) + self.c_high * h_mix
+            frame += intensity[..., None] * col
+
+        frame = np.where(self.terrain_mask[..., None], self.terrain_col, frame)
+
+        # Glacial lake reflection
+        wh = self.rows - sky_h
+        if wh > 0:
+            src_y = np.clip(sky_h - 1 - np.arange(wh) * 2, 0, sky_h - 1)
+            refl = frame[src_y].copy()
+            wy = np.arange(wh, dtype=np.float32)[:, None]
+            shift = np.round(np.sin(wy * 1.1 - t * 3.5) * 1.2).astype(np.int32)
+            col_idx = (np.arange(self.cols)[None, :] + shift) % self.cols
+            refl = refl[np.arange(wh)[:, None], col_idx]
+            frame[sky_h:] = np.clip(refl * 0.75 + np.array([0.02, 0.05, 0.10], np.float32), 0.0, 1.0)
+
+        return np.clip(frame, 0.0, 1.0)
+
+
 BUILTIN_SCENES = {
     "sakura": SakuraScene,
+    "koi": KoiScene,
+    "jellyfish": JellyfishScene,
+    "aurora": AuroraScene,
+    "fractal": FractalScene,
     "blackhole": BlackHoleScene,
     "synthwave": SynthwaveScene,
     "galaxy": GalaxyScene,

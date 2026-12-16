@@ -66,52 +66,60 @@ goto MENU
 
 :SCENE_MODE
 cls
-echo === KENDIN URET - CANLI ASCII SAHNE ===
+echo === KENDIN URET - CANLI ASCII SAHNE (20 SAHNE + SURPRIZ) ===
 echo.
-echo   [1]  Sakura Agaci (Ruzgar ^& Yaprak)  (sakura)
-echo   [2]  Kara Delik - Gargantua          (blackhole)
-echo   [3]  Retro 80s Synthwave             (synthwave)
-echo   [4]  Sarmal Galaksi                  (galaxy)
-echo   [5]  Ay Isikli Neon Okyanus          (ocean)
-echo   [6]  Firtina ^& Simsekler             (lightning)
-echo   [7]  Kaotik 3D Attractor             (attractor)
-echo   [8]  Canli Reaksiyon (Gray-Scott)    (life)
-echo   [9]  3D DNA Sarmali                  (dna)
-echo   [10] 3D Hiperuzay Tuneli             (tunnel)
-echo   [11] Cyberpunk Gece Sehri            (city)
-echo   [12] Matrix Yagmuru                  (matrix)
-echo   [13] Neon Plazma                     (plasma)
-echo   [14] Alev / Ates                     (fire)
-echo   [15] Siber Yagmur                    (rain)
-echo   [16] Yildiz Alani                    (starfield)
-echo   [17] Rastgele Surpriz Sahne          (random)
-echo   [18] Kendi Python dosyam (.py)
+echo   [1]  Sakura Bahcesi (Torii ^& Gol)    (sakura)
+echo   [2]  Japon Koi Havuzu                (koi)
+echo   [3]  Biyoluminesan Denizanasi        (jellyfish)
+echo   [4]  Kuzey Isiklari (Aurora ^& Gol)   (aurora)
+echo   [5]  Canli Julia Fraktali            (fractal)
+echo   [6]  Kara Delik - Gargantua          (blackhole)
+echo   [7]  Retro 80s Synthwave             (synthwave)
+echo   [8]  Sarmal Galaksi                  (galaxy)
+echo   [9]  Ay Isikli Neon Okyanus          (ocean)
+echo   [10] Firtina ^& Simsekler             (lightning)
+echo   [11] Kaotik 3D Attractor             (attractor)
+echo   [12] Canli Reaksiyon (Gray-Scott)    (life)
+echo   [13] 3D DNA Sarmali                  (dna)
+echo   [14] 3D Hiperuzay Tuneli             (tunnel)
+echo   [15] Cyberpunk Gece Sehri            (city)
+echo   [16] Matrix Yagmuru                  (matrix)
+echo   [17] Neon Plazma                     (plasma)
+echo   [18] Alev / Ates                     (fire)
+echo   [19] Siber Yagmur                    (rain)
+echo   [20] Yildiz Alani                    (starfield)
+echo   [21] Rastgele Surpriz Sahne          (random)
+echo   [22] Kendi Python dosyam (.py)
 echo   [0]  Ana menuye don
 echo.
 set "SAHNE_SEC="
-set /p "SAHNE_SEC=Sahne secin (0-18): "
+set /p "SAHNE_SEC=Sahne secin (0-22): "
 if errorlevel 1 goto MENU
 set "SAHNE_SEC=%SAHNE_SEC: =%"
 
 if "%SAHNE_SEC%"=="0" goto MENU
 if "%SAHNE_SEC%"=="1" set "SAHNE=sakura" & goto SCENE_GO
-if "%SAHNE_SEC%"=="2" set "SAHNE=blackhole" & goto SCENE_GO
-if "%SAHNE_SEC%"=="3" set "SAHNE=synthwave" & goto SCENE_GO
-if "%SAHNE_SEC%"=="4" set "SAHNE=galaxy" & goto SCENE_GO
-if "%SAHNE_SEC%"=="5" set "SAHNE=ocean" & goto SCENE_GO
-if "%SAHNE_SEC%"=="6" set "SAHNE=lightning" & goto SCENE_GO
-if "%SAHNE_SEC%"=="7" set "SAHNE=attractor" & goto SCENE_GO
-if "%SAHNE_SEC%"=="8" set "SAHNE=life" & goto SCENE_GO
-if "%SAHNE_SEC%"=="9" set "SAHNE=dna" & goto SCENE_GO
-if "%SAHNE_SEC%"=="10" set "SAHNE=tunnel" & goto SCENE_GO
-if "%SAHNE_SEC%"=="11" set "SAHNE=city" & goto SCENE_GO
-if "%SAHNE_SEC%"=="12" set "SAHNE=matrix" & goto SCENE_GO
-if "%SAHNE_SEC%"=="13" set "SAHNE=plasma" & goto SCENE_GO
-if "%SAHNE_SEC%"=="14" set "SAHNE=fire" & goto SCENE_GO
-if "%SAHNE_SEC%"=="15" set "SAHNE=rain" & goto SCENE_GO
-if "%SAHNE_SEC%"=="16" set "SAHNE=starfield" & goto SCENE_GO
-if "%SAHNE_SEC%"=="17" set "SAHNE=random" & goto SCENE_GO
-if "%SAHNE_SEC%"=="18" goto CUSTOM_SCENE
+if "%SAHNE_SEC%"=="2" set "SAHNE=koi" & goto SCENE_GO
+if "%SAHNE_SEC%"=="3" set "SAHNE=jellyfish" & goto SCENE_GO
+if "%SAHNE_SEC%"=="4" set "SAHNE=aurora" & goto SCENE_GO
+if "%SAHNE_SEC%"=="5" set "SAHNE=fractal" & goto SCENE_GO
+if "%SAHNE_SEC%"=="6" set "SAHNE=blackhole" & goto SCENE_GO
+if "%SAHNE_SEC%"=="7" set "SAHNE=synthwave" & goto SCENE_GO
+if "%SAHNE_SEC%"=="8" set "SAHNE=galaxy" & goto SCENE_GO
+if "%SAHNE_SEC%"=="9" set "SAHNE=ocean" & goto SCENE_GO
+if "%SAHNE_SEC%"=="10" set "SAHNE=lightning" & goto SCENE_GO
+if "%SAHNE_SEC%"=="11" set "SAHNE=attractor" & goto SCENE_GO
+if "%SAHNE_SEC%"=="12" set "SAHNE=life" & goto SCENE_GO
+if "%SAHNE_SEC%"=="13" set "SAHNE=dna" & goto SCENE_GO
+if "%SAHNE_SEC%"=="14" set "SAHNE=tunnel" & goto SCENE_GO
+if "%SAHNE_SEC%"=="15" set "SAHNE=city" & goto SCENE_GO
+if "%SAHNE_SEC%"=="16" set "SAHNE=matrix" & goto SCENE_GO
+if "%SAHNE_SEC%"=="17" set "SAHNE=plasma" & goto SCENE_GO
+if "%SAHNE_SEC%"=="18" set "SAHNE=fire" & goto SCENE_GO
+if "%SAHNE_SEC%"=="19" set "SAHNE=rain" & goto SCENE_GO
+if "%SAHNE_SEC%"=="20" set "SAHNE=starfield" & goto SCENE_GO
+if "%SAHNE_SEC%"=="21" set "SAHNE=random" & goto SCENE_GO
+if "%SAHNE_SEC%"=="22" goto CUSTOM_SCENE
 echo Gecersiz secim!
 ping -n 3 127.0.0.1 >nul
 goto SCENE_MODE
@@ -178,7 +186,7 @@ goto MENU
 :EXPORT_SCENE
 echo.
 set "SAHNE="
-set /p "SAHNE=Sahne adi (sakura/blackhole/synthwave/galaxy/ocean/lightning/attractor/life/dna/tunnel/city/matrix/random) [sakura]: "
+set /p "SAHNE=Sahne adi (sakura/koi/jellyfish/aurora/fractal/blackhole/synthwave/galaxy/ocean/lightning/attractor/life/dna/city/random) [sakura]: "
 if not defined SAHNE set "SAHNE=sakura"
 set "SURE="
 set /p "SURE=Kac saniye kaydedilsin? [8]: "
